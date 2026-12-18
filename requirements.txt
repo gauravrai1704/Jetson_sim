@@ -1,0 +1,7 @@
+numpy>=1.26
+onnx>=1.16
+onnxruntime>=1.18
+psutil>=5.9
+matplotlib>=3.8
+pillow>=10
+pytest>=8

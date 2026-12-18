@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+results/bench_*.json
+results/jetson_*/
+*.engine
+dist/
+.venv/
+models/_*
