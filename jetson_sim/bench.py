@@ -35,15 +35,15 @@ def _rss_mb():
 class _PeakRSS(threading.Thread):
     def __init__(self, period=0.005):
         super().__init__(daemon=True)
-        self.peak, self.period, self._stop = _rss_mb(), period, threading.Event()
+        self.peak, self.period, self._halt = _rss_mb(), period, threading.Event()
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._halt.is_set():
             self.peak = max(self.peak, _rss_mb())
             time.sleep(self.period)
 
     def stop(self):
-        self._stop.set()
+        self._halt.set()
         self.join()
         self.peak = max(self.peak, _rss_mb())
         return self.peak
