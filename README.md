@@ -78,6 +78,14 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
 
+## Rebuild everything
+
+```bash
+make all          # models -> benchmark -> demo -> figures -> web data -> tests
+make docs         # report/report.pdf, slides/slides.pdf + slides.pptx (numbers pulled from results/)
+make submission   # submission/GIZ2027_Gaurav_Rai_ChV.zip
+```
+
 ## How it works
 
 ```

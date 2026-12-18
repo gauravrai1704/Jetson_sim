@@ -58,9 +58,10 @@ def make_all(results="results", out="docs/figures"):
         b = ax.bar(x + (i - 0.5) * 0.36, vals[p], 0.34, color=c, label=p.upper())
         ax.bar_label(b, [f"{v * 100:.1f}" for v in vals[p]], fontsize=7.5, padding=2)
     ax.set_xticks(x, labels)
-    ax.set_ylim(0, 1.1)
+    ax.set_ylim(0, 1.25)
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.set_ylabel("top-1 accuracy")
-    ax.legend(loc="lower left", fontsize=8)
+    ax.legend(loc="upper right", fontsize=8, ncol=2)
     ax.set_title("FP32 vs INT8 accuracy (held-out seed)", loc="left", fontsize=11)
     _save(fig, out, "accuracy.png")
 
@@ -110,7 +111,8 @@ def make_all(results="results", out="docs/figures"):
         ax[0].bar(["raw streams", "edge events"], v, 0.5, bottom=bottom, color=c, label=n, edgecolor="white", lw=1.5)
         bottom += v
     for i, t in enumerate(bottom):
-        ax[0].text(i, t + 20, f"€{t:,.0f}", ha="center", fontsize=9, fontweight="bold")
+        ax[0].text(i, t * 1.02 + 10, f"€{t:,.0f}", ha="center", va="bottom", fontsize=9, fontweight="bold")
+    ax[0].set_ylim(0, bottom.max() * 1.18)
     ax[0].set_ylabel("EUR / month")
     ax[0].legend(fontsize=7.5)
     ax[0].set_title("Monthly cost, 8 cams + 8 mics", loc="left", fontsize=10)

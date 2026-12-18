@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build GIZ2027_Gaurav_Rai_ChV.zip: full source tree (git HEAD) + rendered report/slides at the top level.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+NAME=GIZ2027_Gaurav_Rai_ChV
+OUT=submission
+TMP=$(mktemp -d)
+mkdir -p "$OUT" "$TMP/$NAME"
+git archive --format=tar HEAD | tar -x -C "$TMP/$NAME" --exclude="$OUT"
+rm -rf "$TMP/$NAME/$OUT"
+cp report/report.pdf "$TMP/$NAME/01_Technical_Report.pdf"
+cp slides/slides.pdf "$TMP/$NAME/02_Slides.pdf"
+cp slides/slides.pptx "$TMP/$NAME/02_Slides.pptx"
+cp docs/DEMO_SCRIPT.md "$TMP/$NAME/03_Demo_Run_Sheet.md"
+cat > "$TMP/$NAME/00_START_HERE.txt" <<TXT
+GIZ AI Innovation Challenge 2027 - Challenge V: Edge AI for Situation Analysis
+Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
+
+01_Technical_Report.pdf   4-page technical report (capability matrix, failure fallbacks)
+02_Slides.pdf / .pptx     6 slides
+03_Demo_Run_Sheet.md      10-minute live demo script
+web/index.html            interactive Jetson sizing + bandwidth/cost calculator (open in any browser, works offline)
+README.md                 quick start; results; deliverables map
+
+Run:   pip install -r requirements.txt
+       python -m pytest -q             (33 verification tests)
+       python -m jetson_sim bench      (FP32 vs INT8 benchmark)
+       python -m jetson_sim demo       (live edge->server demo, http://127.0.0.1:8765/#live)
+Source: https://github.com/gauravrai1704/Jetson_sim
+All data is synthetic. No personal data, confidential information or credentials are included.
+TXT
+rm -f "$OUT/$NAME.zip"
+(cd "$TMP" && zip -qr9 "$OLDPWD/$OUT/$NAME.zip" "$NAME")
+rm -rf "$TMP"
+ls -la "$OUT/$NAME.zip"
