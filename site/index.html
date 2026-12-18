@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jetson Quantized Stream Profiler &amp; Bandwidth Sim · Edge AI for situation analysis</title>
+<meta name="description" content="FP32 vs INT8 multi-stream video+audio pre-analysis, Jetson Orin sizing, and edge-vs-cloud bandwidth economics. Includes a live edge node running real INT8 models in your browser.">
+<meta property="og:title" content="Jetson Quantized Stream Profiler & Bandwidth Sim">
+<meta property="og:description" content="{{reduction}}× less uplink · {{int8_acc}} INT8 accuracy (Δ {{delta_pts}} pts) · live in-browser edge node">
+<meta property="og:image" content="figures/mosaic_still.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ff8a4c'/><path d='M8 22V10h4l4 7 4-7h4v12' stroke='%231b0f06' stroke-width='3' fill='none'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <b>Jetson<span>·</span>Sim</b>
+  <div class="links">
+    <a href="#live">Live demo</a><a href="#results">Results</a><a href="#architecture">Architecture</a><a href="#reliability">Fallbacks</a><a href="calculator/">Calculator</a><a href="#reproduce">Reproduce</a>
+    <a href="{{repo}}">GitHub ↗</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">GIZ AI Innovation Challenge 2027 · Ch V · Edge AI for situation analysis</div>
+  <h1>Analyse on the Jetson.<br>Send <em>events</em>, not video.</h1>
+  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop.</p>
+  <div class="cta">
+    <a class="btn pri" href="#live">▶ Run the live edge node in your browser</a>
+    <a class="btn" href="calculator/">Jetson sizing &amp; cost calculator</a>
+    <a class="btn" href="report.pdf">Technical report (PDF)</a>
+    <a class="btn" href="slides.pdf">Slides</a>
+    <a class="btn" href="{{repo}}">Source on GitHub</a>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">{{reduction}}<small>×</small></div><div class="l">less uplink: {{raw_mbps}} Mbit/s of raw 1080p H.265 + Opus becomes {{edge_kbps}} kbit/s of JSON events (8 cameras + 8 mics)</div></div>
+    <div class="kpi"><div class="v">{{int8_acc}}</div><div class="l">INT8 video accuracy against {{fp32_acc}} for FP32 ({{agree}} top-1 agreement). The model is {{size_x}}× smaller</div></div>
+    <div class="kpi"><div class="v">€{{saving}}<small>/mo</small></div><div class="l">saved against a cloud GPU pipeline. A Jetson Orin Nano pays for itself in ~{{payback_days}} days, and 3-year TCO is €{{tco_edge}} against €{{tco_raw}}</div></div>
+    <div class="kpi"><div class="v">{{n_tests}}</div><div class="l">automated verification tests, including a Python↔JS calculator parity check and a browser-port check against the real models</div></div>
+  </div>
+</div></header>
+
+<section id="live"><div class="wrap">
+  <h2>A live edge node, running in this tab</h2>
+  <p class="sub">Four synthetic factory zones, each with a camera and a microphone, are rendered at 15 fps. The <b>real INT8 and FP32 ONNX models from this repo</b> run on them inside a Web Worker with ONNX Runtime Web (WebAssembly). Detections pass through the same k-of-n debouncing and video×audio fusion rules as the Python edge node, and only confirmed JSON events reach the simulated uplink. You can inject incidents, blind a camera or cut the WAN link. The latency shown is measured on <i>your</i> device.</p>
+  <div id="lv-banner" class="banner"></div>
+  <div class="bar">
+    <span id="lv-status" class="pill">loading models (≈1 MB) and WASM runtime…</span>
+    <span class="seg" role="group" aria-label="precision"><button data-prec="int8" aria-pressed="true">INT8</button><button data-prec="fp32" aria-pressed="false">FP32</button></span>
+    <button id="lv-wan" class="btn">Cut WAN uplink</button>
+    <label class="note"><input type="checkbox" id="lv-auto" checked> scripted shift (an incident every ~13 s)</label>
+  </div>
+  <div class="live">
+    <div class="cams">
+      <div class="cam"><canvas id="cam0" width="320" height="180"></canvas><select id="inj0" aria-label="inject in zone 1"></select></div>
+      <div class="cam"><canvas id="cam1" width="320" height="180"></canvas><select id="inj1" aria-label="inject in zone 2"></select></div>
+      <div class="cam"><canvas id="cam2" width="320" height="180"></canvas><select id="inj2" aria-label="inject in zone 3"></select></div>
+      <div class="cam"><canvas id="cam3" width="320" height="180"></canvas><select id="inj3" aria-label="inject in zone 4"></select></div>
+    </div>
+    <div>
+      <div class="lk">
+        <div><b id="k-raw">–</b><span>raw streams would have sent</span></div>
+        <div><b id="k-up">–</b><span>actually uplinked (events + heartbeats)</span></div>
+        <div><b id="k-red">–</b><span>bandwidth reduction</span></div>
+        <div><b id="k-i8">–</b><span>INT8 video, p50 per stream</span></div>
+        <div><b id="k-f32">–</b><span>FP32 video, p50 per stream</span></div>
+        <div><b id="k-sp">–</b><span>INT8 speed-up on your CPU</span></div>
+        <div><b id="k-inf">0</b><span>model inferences</span></div>
+        <div><b id="k-ev">0</b><span>events emitted</span></div>
+        <div><b id="k-q">0</b><span>queued (store-and-forward)</span></div>
+      </div>
+      <canvas id="lv-spark" width="560" height="70"></canvas>
+      <div class="legend">inference latency per stream: <i style="background:#ff8a4c"></i>INT8 <i style="background:#4ea1ff"></i>FP32</div>
+      <div id="lv-feed"></div>
+      <pre id="lv-json">// the latest fused event JSON appears here</pre>
+    </div>
+  </div>
+  <p class="note">In the browser, ONNX Runtime Web runs INT8 QDQ graphs on single-threaded WASM SIMD, so the INT8 speed-up here is a lower bound. On a Jetson, TensorRT runs the same graphs on INT8 tensor cores and DLA (see the <a href="calculator/">sizing model</a>). The 4 zones use a 9-frame synthetic generator ported 1:1 from <code>jetson_sim/synth.py</code>. Its accuracy is checked against the Python pipeline in <code>tests/test_site.py</code>.</p>
+</div></section>
+
+<section id="results" class="alt"><div class="wrap">
+  <h2>Measured results</h2>
+  <p class="sub">Every number on this page is generated from <code>results/latest.json</code> by <code>python -m jetson_sim all</code>. Host: {{host}}, {{threads}} threads, ONNX Runtime {{ort}}, {{ticks}} ticks at 15 fps per configuration, each run in a fresh process.</p>
+  <div class="grid2">
+    <figure><img src="figures/throughput_latency.png" alt="throughput and latency vs streams" loading="lazy"><figcaption>Throughput and tick latency (p50/p95) from 1 to 32 video+audio streams. Every configuration keeps up with real time at 15 fps.</figcaption></figure>
+    <figure><img src="figures/accuracy.png" alt="accuracy FP32 vs INT8" loading="lazy"><figcaption>Accuracy, FP32 vs INT8, on clean and stressed input (low light + noise, 0 dB SNR audio).</figcaption></figure>
+    <figure><img src="figures/jetson_capacity.png" alt="jetson capacity" loading="lazy"><figcaption>Streams per Jetson tier from the cited sizing model (compute, memory and NVDEC limits, 75% headroom).</figcaption></figure>
+    <figure><img src="figures/cost.png" alt="cost" loading="lazy"><figcaption>Monthly cost and 3-year TCO: raw streaming to a cloud GPU vs edge events.</figcaption></figure>
+  </div>
+  <h3 style="margin-top:36px">FP32 vs INT8 accuracy delta</h3>
+  <table>
+    <tr><th></th><th class="n">FP32</th><th class="n">INT8 (QDQ, per-channel)</th><th class="n">Δ</th></tr>
+    <tr><td>Video, clean (n={{nv}})</td><td class="n">{{fp32_acc}}</td><td class="n">{{int8_acc}}</td><td class="n">{{delta_pts}} pts · {{agree}} agreement</td></tr>
+    <tr><td>Video, stressed (gain 0.45 + σ12 noise)</td><td class="n">{{fp32_s}}</td><td class="n">{{int8_s}}</td><td class="n">{{delta_s}} pts</td></tr>
+    <tr><td>Audio, clean / 0 dB SNR (n={{na}})</td><td class="n">{{afp32}}</td><td class="n">{{aint8}}</td><td class="n">{{adelta}} pts</td></tr>
+    <tr><td>Video model size</td><td class="n">{{fp32_kb}} kB</td><td class="n">{{int8_kb}} kB</td><td class="n">{{size_x}}× smaller</td></tr>
+    <tr><td>Inference speed-up, host CPU p50</td><td class="n">1×</td><td class="n">up to {{speedup}}×</td><td class="n">TensorRT on Orin: <code>run_trt.sh</code></td></tr>
+  </table>
+</div></section>
+
+<section id="quant"><div class="wrap">
+  <h2>How the INT8 accuracy was recovered</h2>
+  <p class="sub">A naive INT8 conversion lost 17 points. Three measured steps, all automated in <code>jetson_sim/models.py</code>, brought it back to within about one point of FP32.</p>
+  <div class="grid3">
+    <div class="card"><span class="tag">step 1</span><h3>Calibration ablation</h3><p>MinMax and Entropy kept {{cal_minmax}} top-1 agreement with FP32. <b>Percentile</b> calibration clips activation outliers and reached {{cal_pct}}, so the pipeline selects it automatically.</p></div>
+    <div class="card"><span class="tag">step 2</span><h3>Per-layer sensitivity sweep</h3><p>Each conv was kept in FP32 in turn. <code>conv0</code> (3 input channels, hand-crafted Sobel/Laplacian filters) mattered most: keeping it in FP32 lifts agreement to <b>{{cal_conv0}}</b> at almost no cost in FLOPs.</p></div>
+    <div class="card"><span class="tag">step 3</span><h3>Runtime guard-rail</h3><p>On the device, an FP32 <b>shadow check</b> rotates across zones. If INT8 agreement drops below 85% (new camera, stale calibration), the precision ladder escalates INT8 → FP16 → FP32 and requests recalibration.</p></div>
+  </div>
+</div></section>
+
+<section id="architecture" class="alt"><div class="wrap">
+  <h2>Edge-to-server sensor-fusion architecture</h2>
+  <p class="sub">Decode → motion gate → INT8 CNN on video and log-mel CNN on audio → k-of-n debounce → video×audio fusion rules → JSON events → store-and-forward uplink → ingest server. Raw media stays on the node, apart from on-demand evidence snapshots.</p>
+  <div class="arch"><img src="calculator/architecture.svg" alt="edge to server architecture"></div>
+  <div class="grid2" style="margin-top:28px">
+    <figure><img src="figures/demo_timeline.png" alt="95 s demo timeline" loading="lazy"><figcaption>The scripted 95-second demo: {{demo_fused}} fused situations, recall {{recall}}, and every fallback triggered. {{demo_bytes}} kB uplinked in place of {{demo_raw}} MB raw.</figcaption></figure>
+    <figure><img src="demo_mosaic.gif" alt="demo mosaic" loading="lazy"><figcaption>The 4-zone mosaic from the Python edge node (<code>python -m jetson_sim demo</code>).</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="reliability"><div class="wrap">
+  <h2>Failure modes &amp; fallbacks, all tested</h2>
+  <p class="sub">The capability matrix and fallbacks are covered in full in the <a href="report.pdf">report</a>. Each row below is exercised by a test in <code>tests/</code> and fires in the scripted demo.</p>
+  <table>
+    <tr><th>Failure</th><th>Detection</th><th>Fallback</th><th>In the demo</th></tr>
+    <tr><td>INT8 accuracy drift</td><td>FP32 shadow agreement &lt; 85% over a sliding window</td><td>Precision ladder INT8 → FP16 → FP32, plus a health event</td><td>escalated in ≈3 s</td></tr>
+    <tr><td>Overload / thermal</td><td>p95 latency &gt; budget, SoC ≥ 85 / 95 °C</td><td>L1 halves analytics fps, L2 sheds low-priority streams, with hysteresis</td><td>L0→L1→L2→L1→L0</td></tr>
+    <tr><td>Camera blind / frozen / saturated</td><td>frame statistics</td><td>the zone switches to audio-only and its events are flagged <code>degraded</code></td><td>bearing fault still caught</td></tr>
+    <tr><td>Microphone dead / clipping</td><td>RMS, clipping ratio</td><td>the zone switches to video-only</td><td>unit-tested</td></tr>
+    <tr><td>WAN outage</td><td>send failure</td><td>bounded store-and-forward, in-order replay, severity-aware eviction</td><td>{{max_queue}} events buffered and replayed</td></tr>
+    <tr><td>Single-frame false positives</td><td>–</td><td>k-of-n debouncing, cross-modal corroboration, cooldown</td><td>precision {{prec_ex}} outside the injected drift</td></tr>
+  </table>
+</div></section>
+
+<section id="reproduce" class="alt"><div class="wrap">
+  <h2>Reproduce everything in about 5 minutes</h2>
+  <div class="grid2">
+    <div>
+      <pre class="cmd">git clone {{repo}}.git && cd Jetson_sim
+pip install -r requirements.txt
+python -m jetson_sim all      # train → quantize → bench → demo → figures
+python -m pytest -q           # {{n_tests}} verification tests
+python -m jetson_sim serve    # dashboard + event ingest on :8080</pre>
+      <pre class="cmd"># on a real Jetson (JetPack 6, TensorRT 10)
+bash scripts/jetson/run_trt.sh   # trtexec FP32/FP16/INT8 + DLA
+python scripts/jetson/calibrate_from_trt.py  # refit sizing efficiency</pre>
+    </div>
+    <ol class="steps">
+      <li><b>No dataset downloads, no GPU, no PyTorch.</b> Industrial video and audio are generated procedurally with fixed seeds, so there is no personal or confidential data.</li>
+      <li><b>One source of truth for assumptions.</b> Every TOPS figure, bitrate and price lives in <code>assumptions.json</code> with a citation, and the calculator lets you override any of them.</li>
+      <li><b>The same ONNX graphs run everywhere:</b> CPU ONNX Runtime (the benchmark), ONNX Runtime Web (this page) and TensorRT on Jetson.</li>
+      <li><b>Honest limits.</b> Host-CPU INT8 speed-ups do not stand in for TensorRT tensor cores, and Jetson throughput is a cited model with a calibration script, not a measurement. The synthetic data proves the pipeline, not field accuracy.</li>
+    </ol>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Gaurav Rai · GIZ AI Innovation Challenge 2027, Challenge V · synthetic data only · <a href="{{repo}}">{{repo_short}}</a> · built {{built}}</div></footer>
+<script src="edge-sim.js"></script>
+<script src="live.js"></script>
+</body>
+</html>

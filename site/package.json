@@ -1,0 +1,9 @@
+{
+  "name": "jetson-sim-site",
+  "private": true,
+  "description": "Browser runtime for the GitHub Pages live edge node; onnxruntime-node is only used by tests/test_site.py",
+  "devDependencies": {
+    "onnxruntime-node": "1.31.1",
+    "onnxruntime-web": "1.31.1"
+  }
+}

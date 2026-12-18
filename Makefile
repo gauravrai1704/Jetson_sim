@@ -1,5 +1,5 @@
 PY ?= python3
-.PHONY: install models bench quick demo live serve size test figures docs all submission
+.PHONY: install models bench quick demo live serve size test figures docs all submission site
 
 install:      ; $(PY) -m pip install -r requirements.txt
 models:       ; $(PY) -m jetson_sim build
@@ -13,4 +13,5 @@ test:         ; $(PY) -m pytest -q
 figures:      ; $(PY) -m jetson_sim figures
 docs:         ; $(PY) scripts/build_docs.py && node scripts/render_pdf.js && $(PY) scripts/make_pptx.py
 all:          ; $(PY) -m jetson_sim all && $(PY) -m pytest -q
+site:         ; $(PY) scripts/build_site.py
 submission:   ; bash scripts/make_submission.sh

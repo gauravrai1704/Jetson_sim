@@ -111,7 +111,7 @@ def report():
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Technical report — Jetson Quantized Stream Profiler & Bandwidth Sim</title><style>{CSS}</style></head><body>
 <h1>Jetson Quantized Stream Profiler &amp; Bandwidth Sim</h1>
 <div class="sub">Technical report · GIZ AI Innovation Challenge 2027 · Challenge V: Edge AI for Situation Analysis · Gaurav Rai · December 2026 ·
-code: github.com/gauravrai1704/Jetson_sim</div>
+code: github.com/gauravrai1704/Jetson_sim · live demo: gauravrai1704.github.io/Jetson_sim</div>
 <div class="kpis">
  <div class="kpi"><b>{pct(a['video']['int8']['clean']['acc'])} / {pct(a['video']['fp32']['clean']['acc'])}</b><span>video accuracy INT8 / FP32: Δ {100 * a['video']['delta_acc_clean']:+.1f} pts, {pct(a['video']['agreement_clean'])} agreement</span></div>
  <div class="kpi"><b>{v['fp32_bytes'] / v['int8_bytes']:.1f}× smaller</b><span>INT8 model ({v['fp32_bytes'] / 1e3:.0f} → {v['int8_bytes'] / 1e3:.0f} kB); up to {best_sp:.2f}× faster on host CPU</span></div>
@@ -179,7 +179,7 @@ Orin NX 16GB adds DLA offload and NVENC evidence clips, and handles YOLOv8s INT8
 <figure><img src="{img('docs/figures/demo_timeline.png')}" style="width:70%"><figcaption>Fig. 6. Live demo (95 s, 4 zones): injected failures and controller response. Incident recall {pct(D['event_metrics']['incident_recall'], 0)}; event precision {pct(D['event_metrics']['precision_excl_injected_drift'], 0)} outside the injected-drift window ({D['event_metrics']['fp_during_drift']} false alarms leaked during drift before the shadow check escalated). {D['uplink_bytes'] / 1e3:.1f} kB sent instead of {D['raw_equivalent_bytes'] / 1e6:.0f} MB raw.</figcaption></figure>
 
 <h2>7. Verification, limitations and next steps</h2>
-<p><b>Verification (deliverable 3).</b> 33 automated tests (<code>pytest</code>, ≈6 s) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
+<p><b>Verification (deliverable 3).</b> 36 automated tests (<code>pytest</code>, ≈8 s, incl. Python↔browser parity) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
 sizing monotonicity, Python↔JS parity, the sourcing of every assumption, fusion rules, all fallback policies, store-and-forward ordering and eviction, an HTTP round-trip with an outage, an end-to-end demo and headless UI rendering (<code>docs/VERIFICATION.md</code>).</p>
 <p><b>Limitations.</b> (1) The Jetson figures are <i>modelled</i>; host figures are measured on a CPU. (2) The data is synthetic: accuracy validates the pipeline and the quantization deltas, not field performance.
 (3) The random-feature trunk trades accuracy for a dependency-free toolchain; a production deployment would fine-tune a detector (e.g. YOLOv8n) on site data.
@@ -229,10 +229,10 @@ def slides():
   <div class="k"><b>{100 * a['video']['delta_acc_clean']:+.1f} pts</b><span>INT8 accuracy cost ({pct(a['video']['agreement_clean'])} agreement)</span></div>
   <div class="k"><b>{BW['reduction_factor']:,.0f}×</b><span>less uplink than raw streams</span></div>
   <div class="k"><b>{BW['payback_months'] * 30:.0f} days</b><span>Jetson payback (default scenario)</span></div>
-  <div class="k"><b>33 / 33</b><span>verification tests passing</span></div>
+  <div class="k"><b>36 / 36</b><span>verification tests passing</span></div>
  </div>
  <div style="display:flex;gap:26px;align-items:flex-end;margin-top:8px"><img src="{img('docs/figures/mosaic_still.png')}" style="width:520px;border-radius:10px;border:2px solid rgba(255,255,255,.35)">
- <div style="font-size:17px;color:#dbe9fb;line-height:1.6">Live prototype: 4 synthetic camera+mic zones<br>→ INT8 pre-analysis on the edge<br>→ fused JSON situations to a central server<br><br><b style="color:#fff;font-size:19px">Gaurav Rai</b><br>github.com/gauravrai1704/Jetson_sim</div></div>
+ <div style="font-size:17px;color:#dbe9fb;line-height:1.6">Live prototype: 4 synthetic camera+mic zones<br>→ INT8 pre-analysis on the edge<br>→ fused JSON situations to a central server<br><br><b style="color:#fff;font-size:19px">Gaurav Rai</b><br>github.com/gauravrai1704/Jetson_sim<br>▶ gauravrai1704.github.io/Jetson_sim</div></div>
 </div>
 <div class="s"><div class="bar"></div><h2>Problem → architecture: put the filter where the sensor is</h2>
  <div class="g2b"><img src="{img('web/architecture.svg')}">
@@ -278,7 +278,7 @@ def slides():
  <div class="k"><b>{round(D['event_metrics']['incident_recall'] * D['event_metrics']['incidents'])} / {D['event_metrics']['incidents']}</b><span>incidents detected: {len(D['fused_situations'])} fused + 1 audio-only while camera blind</span></div>
  <div class="k"><b>{pct(D['event_metrics']['precision_excl_injected_drift'], 0)}</b><span>event precision outside the injected INT8-drift window</span></div>
  <div class="k"><b>{D['reduction_factor']:,.0f}×</b><span>less uplink in the live run ({D['uplink_bytes'] / 1e3:.0f} kB vs {D['raw_equivalent_bytes'] / 1e6:.0f} MB)</span></div>
- <div class="k"><b>33 tests</b><span>green in ≈6 s · <code>pytest -q</code></span></div></div>
+ <div class="k"><b>36 tests</b><span>green in ≈8 s · <code>pytest -q</code></span></div></div>
  <p style="font-size:16px;margin:0"><b>Next:</b> calibrate on a real Orin with <code>run_trt.sh</code> → site data → MQTT + DeepStream.</p></div></div>
  <img src="{img('docs/figures/demo_timeline.png')}" style="width:60%;display:block;margin:8px auto 0">{foot(6)}</div>
 </body></html>"""

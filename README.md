@@ -9,6 +9,17 @@
 Everything runs on a laptop with `numpy + onnx + onnxruntime`: no GPU, no PyTorch, no datasets to download.
 The same ONNX graphs go unchanged to TensorRT on a Jetson (`scripts/jetson/run_trt.sh`).
 
+### ▶ [Project website and live demo: gauravrai1704.github.io/Jetson_sim](https://gauravrai1704.github.io/Jetson_sim/)
+
+The website runs a **live edge node in your browser**:
+
+- 4 synthetic factory zones (camera + microphone) go through the **real INT8 / FP32 ONNX models from this repo**, using ONNX Runtime Web (WebAssembly) in a Web Worker;
+- detections then pass through k-of-n debouncing and video×audio fusion, and only JSON events reach the uplink;
+- you can inject incidents, blind a camera or cut the WAN link, and watch the bandwidth reduction and INT8-vs-FP32 latency measured on your own device.
+
+The site also hosts the [sizing & cost calculator](https://gauravrai1704.github.io/Jetson_sim/calculator/), the [report](https://gauravrai1704.github.io/Jetson_sim/report.pdf) and the [slides](https://gauravrai1704.github.io/Jetson_sim/slides.pdf).
+`tests/test_site.py` pins the JavaScript port to the Python pipeline: identical model inputs, and the same accuracy on the real models.
+
 ![live demo mosaic](docs/demo_mosaic.gif)
 
 ## Headline results (measured, `results/latest.json`)
@@ -54,7 +65,7 @@ python -m jetson_sim build          # synth data -> models/*.onnx (FP32 + INT8),
 python -m jetson_sim bench          # FP32 vs INT8, 1..32 streams -> results/latest.json (~2 min)
 python -m jetson_sim demo           # live edge->server demo; open http://127.0.0.1:8765/#live
 python -m jetson_sim serve          # calculator UI at http://127.0.0.1:8765/
-python -m pytest -q                 # 33 verification tests
+python -m pytest -q                 # 36 verification tests
 ```
 
 The models and results are committed, so `demo`, `serve` and `pytest` work straight after cloning.
@@ -73,7 +84,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | Runnable benchmark harness: FPS, latency, RAM, accuracy delta | `jetson_sim/bench.py`, `python -m jetson_sim bench`, `results/` |
 | Interactive Jetson sizing + bandwidth/cost calculator, 3 tiers, cited assumptions | `web/index.html` (+ `web/calc.js`), `jetson_sim/calculator.py`, `jetson_sim/assumptions.json` |
 | Edge-to-server sensor-fusion architecture diagram | `web/architecture.svg`, `docs/ARCHITECTURE.md` |
-| ≥ 10 verification tests | `tests/`: 33 tests, mapped in `docs/VERIFICATION.md` |
+| ≥ 10 verification tests | `tests/`: 36 tests, mapped in `docs/VERIFICATION.md` |
 | 3–4-page technical report (capability matrix, failure fallbacks) | `report/report.pdf` |
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |

@@ -7,3 +7,7 @@ results/jetson_*/
 dist/
 .venv/
 models/_*
+_site/
+node_modules/
+site/node_modules/
+site/package-lock.json

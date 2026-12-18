@@ -1,4 +1,4 @@
-# Verification tests (33, `python -m pytest -q`)
+# Verification tests (36, `python -m pytest -q`)
 
 | # | Test | What it proves | Requirement |
 |---|---|---|---|
@@ -34,3 +34,6 @@
 | 31 | `test_edge_to_server_roundtrip_with_outage` | real HTTP: outage buffered, flushed, counted; malformed rejected | integration |
 | 32 | `test_live_demo_detects_scripted_incident_end_to_end` | full pipeline with real INT8 models detects the scripted arc fault, > 1000× uplink reduction | **end-to-end** |
 | 33 | `test_web_ui_renders_without_errors` | calculator page loads in headless Chromium, 3 tiers render, inputs re-compute | UI |
+| 34 | `test_js_preprocessing_matches_python` | browser port (site/edge-sim.js) produces the same video tensor (≤1e-4) and log-mel (≤2e-3) as Python | parity |
+| 35 | `test_js_port_accuracy_with_real_models` | browser pipeline through the real FP32/INT8 ONNX models: video ≥ 90%, audio ≥ 95%, INT8/FP32 agreement ≥ 90% | parity |
+| 36 | `test_site_sources_present` | GitHub Pages sources wired (index, live demo, worker) | site |

@@ -2,6 +2,7 @@
 
 **Before the call.** Run `pip install -r requirements.txt` and `python -m pytest -q` (all green). Open two terminals and one browser tab.
 Use a font size readable on a shared screen.
+**Zero-install backup:** if the laptop or terminal fails, open <https://gauravrai1704.github.io/Jetson_sim/#live>. The same INT8/FP32 models run in the browser, and you can inject incidents, blind a camera, cut the WAN link and toggle INT8/FP32 live.
 
 | Time | What to show | Command / click | Talking point |
 |---|---|---|---|
@@ -11,7 +12,7 @@ Use a font size readable on a shared screen.
 | 4:00–6:00 | Jetson sizing | *Jetson sizing* tab: YOLOv8n preset, drag streams 8 → 24, toggle FP32 / INT8 | FP32: compute-bound (5/6/13 streams). INT8: the bottleneck moves to NVDEC decode. The cheapest tier that fits is recommended. Every number links to a source. |
 | 6:00–7:30 | Bandwidth & cost | *Bandwidth & cost* tab: switch link fibre → 5G → satellite, raise events/hour | ≈17,000× less uplink. Payback in days. Even with 0 €/GB LAN, the GPU and storage savings remain. |
 | 7:30–9:30 | **Live edge → server** | Terminal: `python -m jetson_sim demo` ; browser → `http://127.0.0.1:8765/#live` | Watch: arc fault (spark + impact) → CRITICAL fused event. Camera goes blind → audio-only events flagged `degraded`. WAN outage → buffered, flushed in order. INT8 drift → shadow check escalates to FP32. Thermal ramp → load level 1 → 2 → recovery. |
-| 9:30–10:00 | Proof + close | `python -m pytest -q` (33 passed, ~6 s) | 33 verification tests. Next step: `scripts/jetson/run_trt.sh` on a real Orin replaces modelled efficiency with measured. |
+| 9:30–10:00 | Proof + close | `python -m pytest -q` (36 passed, ~8 s) | 36 verification tests. Next step: `scripts/jetson/run_trt.sh` on a real Orin replaces modelled efficiency with measured. |
 
 **Fallback plan if something breaks live.** `results/demo_summary.json`, `docs/demo_mosaic.gif` and `docs/figures/demo_timeline.png` are pre-recorded.
 The web UI also works offline from `web/index.html`, because the data is embedded in `web/data.js`.
