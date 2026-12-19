@@ -7,11 +7,12 @@ OUT=submission
 TMP=$(mktemp -d)
 mkdir -p "$OUT" "$TMP/$NAME"
 git archive --format=tar HEAD | tar -x -C "$TMP/$NAME" --exclude="$OUT"
-rm -rf "$TMP/$NAME/$OUT" "$TMP/$NAME/docs/handbook"  # handbook = presenter prep, kept in the repo only
+rm -rf "$TMP/$NAME/$OUT"
 cp report/report.pdf "$TMP/$NAME/01_Technical_Report.pdf"
 cp slides/slides.pdf "$TMP/$NAME/02_Slides.pdf"
 cp slides/slides.pptx "$TMP/$NAME/02_Slides.pptx"
 cp docs/DEMO_SCRIPT.md "$TMP/$NAME/03_Demo_Run_Sheet.md"
+cp docs/handbook/handbook.pdf "$TMP/$NAME/04_Technical_Handbook.pdf"
 cat > "$TMP/$NAME/00_START_HERE.txt" <<TXT
 GIZ AI Innovation Challenge 2027 - Challenge V: Edge AI for Situation Analysis
 Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
@@ -19,6 +20,7 @@ Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
 01_Technical_Report.pdf   4-page technical report (capability matrix, failure fallbacks)
 02_Slides.pdf / .pptx     7 slides
 03_Demo_Run_Sheet.md      10-minute live demo script
+04_Technical_Handbook.pdf in-depth handbook: concepts, design, all results, Q&A (LaTeX source in docs/handbook/)
 web/index.html            interactive Jetson sizing + bandwidth/cost calculator (open in any browser, works offline)
 README.md                 quick start; results; deliverables map
 
