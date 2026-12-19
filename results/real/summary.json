@@ -1,0 +1,54 @@
+{
+ "rows": [
+  {
+   "dataset": "MIMII + ToyADMOS (DCASE 2020 T2)",
+   "modality": "machine sound",
+   "task": "unsupervised fault detection (6 machine types)",
+   "metric": "AUC",
+   "fp32": 0.7027278798081827,
+   "int8": 0.7018462809917355,
+   "reference": 0.7351,
+   "reference_name": "official DCASE baseline (full train set)"
+  },
+  {
+   "dataset": "MVTec AD",
+   "modality": "inspection camera",
+   "task": "unsupervised defect detection (8 categories)",
+   "metric": "image AUROC",
+   "fp32": 0.9610182378296646,
+   "int8": 0.9478867667965861,
+   "reference": 0.99075,
+   "reference_name": "PatchCore, WideResNet-50 (CVPR 2022)"
+  },
+  {
+   "dataset": "D-Fire",
+   "modality": "camera",
+   "task": "fire / smoke alarm (4306 test images)",
+   "metric": "alarm AUROC",
+   "fp32": 0.9091476003602467,
+   "int8": 0.906670958414481,
+   "reference": null,
+   "reference_name": ""
+  },
+  {
+   "dataset": "Industrial static cameras",
+   "modality": "factory CCTV",
+   "task": "person in zone (leave-one-video-out)",
+   "metric": "AUROC",
+   "fp32": 0.9831687083386109,
+   "int8": 0.9829857750981577,
+   "reference": null,
+   "reference_name": ""
+  },
+  {
+   "dataset": "ESC-50",
+   "modality": "environmental sound",
+   "task": "50-class event recognition (5-fold CV)",
+   "metric": "accuracy",
+   "fp32": 0.6795,
+   "int8": 0.6739999999999999,
+   "reference": 0.813,
+   "reference_name": "human listeners (Piczak 2015)"
+  }
+ ]
+}

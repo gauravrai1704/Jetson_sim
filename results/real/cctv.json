@@ -1,0 +1,210 @@
+{
+ "dataset": "IndustrialDetectionStaticCameras (5 videos)",
+ "videos": {
+  "video1": {
+   "frames": 1261,
+   "size": [
+    426,
+    240
+   ],
+   "frames_with_person": 775,
+   "frames_with_moving_object": 848
+  },
+  "video2": {
+   "frames": 1221,
+   "size": [
+    426,
+    240
+   ],
+   "frames_with_person": 496,
+   "frames_with_moving_object": 579
+  },
+  "video3": {
+   "frames": 1221,
+   "size": [
+    426,
+    240
+   ],
+   "frames_with_person": 621,
+   "frames_with_moving_object": 757
+  },
+  "video4": {
+   "frames": 1481,
+   "size": [
+    426,
+    240
+   ],
+   "frames_with_person": 748,
+   "frames_with_moving_object": 805
+  },
+  "video5": {
+   "frames": 1301,
+   "size": [
+    480,
+    290
+   ],
+   "frames_with_person": 500,
+   "frames_with_moving_object": 589
+  }
+ },
+ "motion_gate": {
+  "per_video": {
+   "video1": {
+    "threshold": 0.001157405134290457,
+    "auroc": 0.9901791424916625,
+    "recall_moving": 0.9976415094339622,
+    "skip_rate": 0.1966693100713719,
+    "skip_rate_when_static": 0.5956416464891041
+   },
+   "video2": {
+    "threshold": 0.0012020867434330285,
+    "auroc": 0.9935744300787156,
+    "recall_moving": 0.9965457685664939,
+    "skip_rate": 0.47256347256347253,
+    "skip_rate_when_static": 0.8956386292834891
+   },
+   "video3": {
+    "threshold": 0.0013872341951355338,
+    "auroc": 0.977416241515966,
+    "recall_moving": 0.9075297225891678,
+    "skip_rate": 0.4299754299754299,
+    "skip_rate_when_static": 0.9806034482758621
+   },
+   "video4": {
+    "threshold": 0.0011996944434940816,
+    "auroc": 0.9892351795361829,
+    "recall_moving": 0.9850931677018634,
+    "skip_rate": 0.40850776502363273,
+    "skip_rate_when_static": 0.8772189349112426
+   },
+   "video5": {
+    "threshold": 0.0015039393911138177,
+    "auroc": 0.9914728830049027,
+    "recall_moving": 0.8234295415959253,
+    "skip_rate": 0.6179861644888547,
+    "skip_rate_when_static": 0.9831460674157303
+   }
+  },
+  "auroc": 0.988375575325486,
+  "recall_moving": 0.9420479419774825,
+  "skip_rate": 0.4251404284245523
+ },
+ "person_in_zone": {
+  "quantization": {
+   "method": "percentile",
+   "feature_cosine_vs_fp32": {
+    "minmax": 0.9927124105450906,
+    "percentile": 0.9956969248188455
+   },
+   "fp32_nodes": []
+  },
+  "per_video": {
+   "video1": {
+    "fp32": {
+     "auroc": 0.9756644099296429,
+     "acc": 0.6145915939730373
+    },
+    "int8": {
+     "auroc": 0.9781229257931767,
+     "acc": 0.6145915939730373
+    }
+   },
+   "video2": {
+    "fp32": {
+     "auroc": 0.9937013348164627,
+     "acc": 0.9541359541359541
+    },
+    "int8": {
+     "auroc": 0.9930728587319244,
+     "acc": 0.9393939393939394
+    }
+   },
+   "video3": {
+    "fp32": {
+     "auroc": 0.981003757380569,
+     "acc": 0.9533169533169533
+    },
+    "int8": {
+     "auroc": 0.9816612989801395,
+     "acc": 0.9606879606879607
+    }
+   },
+   "video4": {
+    "fp32": {
+     "auroc": 0.9960932655339204,
+     "acc": 0.7204591492234976
+    },
+    "int8": {
+     "auroc": 0.9948657994761839,
+     "acc": 0.8460499662390277
+    }
+   },
+   "video5": {
+    "fp32": {
+     "auroc": 0.9693807740324595,
+     "acc": 0.8362797847809378
+    },
+    "int8": {
+     "auroc": 0.9672059925093633,
+     "acc": 0.8985395849346657
+    }
+   }
+  },
+  "mean_auroc_fp32": 0.9831687083386109,
+  "mean_auroc_int8": 0.9829857750981577,
+  "mean_acc_fp32": 0.8157566870860761,
+  "mean_acc_int8": 0.8518526090457262
+ },
+ "events": {
+  "per_video": {
+   "video1": {
+    "gt_episodes": 6,
+    "detected": 6,
+    "false_episodes": 0,
+    "events": 1
+   },
+   "video2": {
+    "gt_episodes": 8,
+    "detected": 7,
+    "false_episodes": 0,
+    "events": 9
+   },
+   "video3": {
+    "gt_episodes": 8,
+    "detected": 7,
+    "false_episodes": 0,
+    "events": 7
+   },
+   "video4": {
+    "gt_episodes": 5,
+    "detected": 5,
+    "false_episodes": 8,
+    "events": 14
+   },
+   "video5": {
+    "gt_episodes": 6,
+    "detected": 6,
+    "false_episodes": 2,
+    "events": 9
+   }
+  },
+  "gt_episodes": 33,
+  "detected": 31,
+  "false_episodes": 10,
+  "events": 40,
+  "episode_recall": 0.9393939393939394,
+  "uplink_bytes": 14720.0,
+  "raw_jpeg_bytes": 18133579,
+  "note": "raw_jpeg_bytes = every frame as the (already compressed, low-res) JPEG in the dataset"
+ },
+ "latency_ms_batch1": {
+  "fp32": {
+   "p50": 44.364622999637504,
+   "p95": 48.223840949776786
+  },
+  "int8": {
+   "p50": 15.90704399995957,
+   "p95": 16.19949244959571
+  }
+ }
+}

@@ -96,6 +96,8 @@ def main(argv=None):
     s.add_argument("--host", default="127.0.0.1")
     sub.add_parser("figures")
     sub.add_parser("export-web")
+    rl = sub.add_parser("real", help="real public datasets track (downloads into ./data)")
+    rl.add_argument("steps", nargs="*", help="fetch dcase mvtec dfire cctv esc50 summary (default: all)")
     al = sub.add_parser("all")
     al.add_argument("--quick", action="store_true")
     a = p.parse_args(argv)
@@ -145,6 +147,9 @@ def main(argv=None):
         make_all()
     elif a.cmd == "export-web":
         export_web()
+    elif a.cmd == "real":
+        from .real.__main__ import main as real_main
+        real_main(a.steps)
     elif a.cmd == "all":
         from .bench import run
         from .demo import run as demo_run

@@ -1,0 +1,110 @@
+{
+ "method": "YAMNet (AudioSet) embeddings, mean+max pooled, linear probe, official 5-fold CV",
+ "quantization": {
+  "method": "minmax",
+  "feature_cosine_vs_fp32": 0.9903031628521841,
+  "cosine_trace": [
+   0.5735437149403715,
+   0.7062915375883226,
+   0.8409616118788139,
+   0.926331195908394,
+   0.9500735356450515,
+   0.9691671747298948,
+   0.9867573278577407,
+   0.9884894298998983,
+   0.9903031628521841
+  ],
+  "fp32_nodes": [
+   "node_Conv_110",
+   "node_Conv_111",
+   "node_Conv_112",
+   "node_Conv_109",
+   "node_Conv_108",
+   "node_Conv_113",
+   "node_Conv_114",
+   "node_Conv_88"
+  ],
+  "worst_single_layers": {
+   "node_Conv_110": 0.6135740442449963,
+   "node_Conv_111": 0.6487017710453428,
+   "node_Conv_112": 0.7347814660214416,
+   "node_Conv_109": 0.9596283977703259,
+   "node_Conv_108": 0.9730857359882945
+  },
+  "n_quantizable": 28,
+  "fp32_flop_share": 0.3301105590618146
+ },
+ "n_clips": 2000,
+ "human_accuracy_reference": 0.813,
+ "fp32": {
+  "acc": 0.6795,
+  "acc_per_fold": [
+   0.7225,
+   0.5,
+   0.6225,
+   0.79,
+   0.7625
+  ],
+  "safety_class_recall": {
+   "crackling_fire": 0.725,
+   "door_wood_knock": 0.65,
+   "clock_alarm": 0.775,
+   "glass_breaking": 0.725,
+   "chainsaw": 0.8,
+   "siren": 0.8,
+   "engine": 0.5,
+   "hand_saw": 0.625
+  }
+ },
+ "int8": {
+  "acc": 0.6739999999999999,
+  "acc_per_fold": [
+   0.72,
+   0.495,
+   0.6125,
+   0.79,
+   0.7525
+  ],
+  "safety_class_recall": {
+   "crackling_fire": 0.725,
+   "door_wood_knock": 0.675,
+   "clock_alarm": 0.75,
+   "glass_breaking": 0.775,
+   "chainsaw": 0.8,
+   "siren": 0.8,
+   "engine": 0.475,
+   "hand_saw": 0.625
+  }
+ },
+ "int8_fp32_agreement": 0.927,
+ "zero_shot_siren_top_label": {
+  "fp32": {
+   "Siren": 20,
+   "Emergency vehicle": 4,
+   "Alarm": 4
+  },
+  "int8": {
+   "Alarm": 12,
+   "Siren": 11,
+   "Emergency vehicle": 4
+  }
+ },
+ "latency_ms_per_0.96s_patch": {
+  "fp32": {
+   "p50": 0.7404259999930218,
+   "p95": 5.310802550013704
+  },
+  "int8": {
+   "p50": 1.0490370000297844,
+   "p95": 1.1756929500052138
+  }
+ },
+ "model_bytes": {
+  "fp32": 14920509,
+  "int8": 10202786
+ },
+ "plain_int8_all_layers": {
+  "acc": 0.05,
+  "feature_cosine_vs_fp32": 0.5735437149403715
+ }
+}

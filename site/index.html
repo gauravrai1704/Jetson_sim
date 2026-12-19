@@ -15,7 +15,7 @@
 <nav class="top"><div class="wrap">
   <b>Jetson<span>·</span>Sim</b>
   <div class="links">
-    <a href="#live">Live demo</a><a href="#results">Results</a><a href="#architecture">Architecture</a><a href="#reliability">Fallbacks</a><a href="calculator/">Calculator</a><a href="#reproduce">Reproduce</a>
+    <a href="#live">Live demo</a><a href="#results">Results</a><a href="#realdata">Real data</a><a href="#architecture">Architecture</a><a href="#reliability">Fallbacks</a><a href="calculator/">Calculator</a><a href="#reproduce">Reproduce</a>
     <a href="{{repo}}">GitHub ↗</a>
   </div>
 </div></nav>
@@ -23,7 +23,7 @@
 <header class="hero"><div class="wrap">
   <div class="eyebrow">GIZ AI Innovation Challenge 2027 · Ch V · Edge AI for situation analysis</div>
   <h1>Analyse on the Jetson.<br>Send <em>events</em>, not video.</h1>
-  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop.</p>
+  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop. The same INT8 recipe is then <b>validated on {{real_n}} real public datasets</b>: MIMII/ToyADMOS machine sounds, MVTec AD defects, D-Fire, real factory CCTV and ESC-50.</p>
   <div class="cta">
     <a class="btn pri" href="#live">▶ Run the live edge node in your browser</a>
     <a class="btn" href="calculator/">Jetson sizing &amp; cost calculator</a>
@@ -97,7 +97,24 @@
   </table>
 </div></section>
 
-<section id="quant"><div class="wrap">
+<section id="realdata"><div class="wrap">
+  <h2>Does it hold on real data? {{real_n}} public datasets</h2>
+  <p class="sub">Synthetic clips prove the pipeline. Real recordings test the claims. The same recipe is applied to each dataset: a pretrained or compact model, static INT8 with a label-free choice of calibration, batch-1 latency and events instead of streams. No dataset file is redistributed; <code>python -m jetson_sim real</code> downloads them and regenerates every number below (<a href="{{repo}}/blob/main/docs/DATASETS.md">sources &amp; licences</a>).</p>
+  <div class="kpis" style="margin:0 0 26px">
+    <div class="kpi"><div class="v">{{gate_skip}}</div><div class="l">of real factory-CCTV frames skipped by the motion gate, while {{gate_recall}} of frames with a moving person or wheelbarrow still reach the CNN (AUROC {{gate_auroc}})</div></div>
+    <div class="kpi"><div class="v">≤ {{real_max_drop}} <small>pts</small></div><div class="l">largest INT8 loss across all five real-data tasks</div></div>
+    <div class="kpi"><div class="v">{{mvtec_int8}}</div><div class="l">INT8 image AUROC on MVTec AD defects (MVTec, Munich), with no defect images used in training</div></div>
+    <div class="kpi"><div class="v">{{person_int8}}</div><div class="l">INT8 AUROC for a person in the zone on real factory cameras, tested on a camera never seen in training</div></div>
+  </div>
+  <figure><img src="figures/real_data.png" alt="FP32 vs INT8 on real datasets" style="background:#fff" loading="lazy"><figcaption>FP32 vs INT8 on every real dataset. Dashed lines mark the published reference where one exists.</figcaption></figure>
+  <table style="margin-top:22px">
+    <tr><th>Dataset</th><th>Task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th class="n">Reference</th></tr>
+    {{real_rows}}
+  </table>
+  <p class="note" style="margin-top:14px">Machine sound: our numpy re-implementation of the official DCASE 2020 autoencoder baseline reaches mean AUC {{dcase_fp32}} FP32 and {{dcase_int8}} INT8, against {{dcase_base}} for the official baseline. We train on 600 clips per machine type, about a fifth of the official training set. For this detector the anomaly score <i>is</i> the reconstruction residual, so the INT8 variant is chosen by a label-free rule (rank agreement with FP32 on normal clips), and the reconstruction head stays FP32.</p>
+</div></section>
+
+<section id="quant" class="alt"><div class="wrap">
   <h2>How the INT8 accuracy was recovered</h2>
   <p class="sub">A naive INT8 conversion lost 17 points. Three measured steps, all automated in <code>jetson_sim/models.py</code>, brought it back to within about one point of FP32.</p>
   <div class="grid3">
@@ -107,7 +124,7 @@
   </div>
 </div></section>
 
-<section id="architecture" class="alt"><div class="wrap">
+<section id="architecture"><div class="wrap">
   <h2>Edge-to-server sensor-fusion architecture</h2>
   <p class="sub">Decode → motion gate → INT8 CNN on video and log-mel CNN on audio → k-of-n debounce → video×audio fusion rules → JSON events → store-and-forward uplink → ingest server. Raw media stays on the node, apart from on-demand evidence snapshots.</p>
   <div class="arch"><img src="calculator/architecture.svg" alt="edge to server architecture"></div>
@@ -117,7 +134,7 @@
   </div>
 </div></section>
 
-<section id="reliability"><div class="wrap">
+<section id="reliability" class="alt"><div class="wrap">
   <h2>Failure modes &amp; fallbacks, all tested</h2>
   <p class="sub">The capability matrix and fallbacks are covered in full in the <a href="report.pdf">report</a>. Each row below is exercised by a test in <code>tests/</code> and fires in the scripted demo.</p>
   <table>
@@ -131,7 +148,7 @@
   </table>
 </div></section>
 
-<section id="reproduce" class="alt"><div class="wrap">
+<section id="reproduce"><div class="wrap">
   <h2>Reproduce everything in about 5 minutes</h2>
   <div class="grid2">
     <div>
@@ -139,7 +156,8 @@
 pip install -r requirements.txt
 python -m jetson_sim all      # train → quantize → bench → demo → figures
 python -m pytest -q           # {{n_tests}} verification tests
-python -m jetson_sim serve    # dashboard + event ingest on :8080</pre>
+python -m jetson_sim serve    # dashboard + event ingest on :8080
+make real                     # real public datasets track (~1 h, ~4 GB download)</pre>
       <pre class="cmd"># on a real Jetson (JetPack 6, TensorRT 10)
 bash scripts/jetson/run_trt.sh   # trtexec FP32/FP16/INT8 + DLA
 python scripts/jetson/calibrate_from_trt.py  # refit sizing efficiency</pre>

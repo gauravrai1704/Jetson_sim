@@ -13,6 +13,7 @@ NOTES = [
     "Fresh process per config. INT8 costs 1.2 pts with 97% agreement. Calibration ablation and layer sensitivity. Robustness 20% -> 72%.",
     "Sizing: FP32 is compute-bound; INT8 moves the bottleneck to NVDEC. Cheapest tier that fits. All assumptions cited and editable.",
     "Bandwidth and cost: ~17,000x less uplink; payback in days; sensitivity on link price (fibre, 5G, LAN).",
+    "Real public data: the same INT8 recipe on MIMII/ToyADMOS machine faults, MVTec AD defects, D-Fire, real factory CCTV and ESC-50. Calibration is chosen without test labels; the worst INT8 loss is small. Data downloaded on demand, never redistributed.",
     "Reliability: each failure has a detector, a fallback and a test. Then switch to the live demo.",
 ]
 

@@ -16,6 +16,10 @@ D = json.load(open("results/demo_summary.json"))
 M = json.load(open("models/models.json"))
 acc = R["accuracy"]
 runs = {(x["precision"], x["n_video"], x["gating"]): x for x in R["runs"]}
+RS = json.load(open("results/real/summary.json"))["rows"] if os.path.exists("results/real/summary.json") else []
+R_esc = json.load(open("results/real/esc50.json")) if os.path.exists("results/real/esc50.json") else None
+RC = json.load(open("results/real/cctv.json")) if os.path.exists("results/real/cctv.json") else None
+RD = json.load(open("results/real/dcase.json")) if os.path.exists("results/real/dcase.json") else None
 BW = bandwidth({}, A)
 SZ = size_all({}, A)
 BW5G = bandwidth({"data_eur_per_gb": A["costs"]["link_profiles"]["cellular_5g"]["eur_per_gb"]}, A)
@@ -70,6 +74,44 @@ FALLBACKS = [
     ("Single-frame false positives", "k-of-n debouncing; cross-modal corroboration", "only confirmed, fused, cooled-down situations leave the node", "#21–23", f"{D['event_metrics']['tp']} TP / {D['event_metrics']['fp'] - D['event_metrics']['fp_during_drift']} FP outside drift"),
     ("Scene cut / sensor recovery transients", "label change or recovery event", "motion-history reset (scene-cut guard)", "demo", "no post-recovery ghost alarms"),
 ]
+
+
+def dpts(r):
+    d = round(100 * (r['int8'] - r['fp32']), 1)
+    return f"{d + 0.0:+.1f}" if d else "0.0"
+
+
+def real_section():
+    if not RS:
+        return ""
+    rows = "".join(f"<tr><td>{r['dataset']}</td><td>{r['task']}</td><td>{r['metric']}</td><td class='n'>{r['fp32']:.3f}</td><td class='n'>{r['int8']:.3f}</td>"
+                   f"<td class='n'>{dpts(r)}</td><td>{('%.3f ' % r['reference'] + r['reference_name']) if r['reference'] else '–'}</td></tr>" for r in RS)
+    g = RC["motion_gate"]
+    return f"""<h2>7. Validation on real public data</h2>
+<p>The same recipe was applied to {len(RS)} real public datasets: a pretrained or compact model, static INT8 QDQ with a label-free choice of calibration, and batch-1 latency.
+The datasets are downloaded on demand and never redistributed (<code>python -m jetson_sim real</code>; sources and licences in <code>docs/DATASETS.md</code>).
+On real factory CCTV the motion gate skips <b>{pct(g['skip_rate'], 0)}</b> of frames, while {pct(g['recall_moving'], 0)} of frames with a moving person or object still reach the CNN (AUROC {g['auroc']:.3f}, leave-one-camera-out).
+The machine-sound detector is our re-implementation of the official DCASE 2020 baseline, trained on about a fifth of its data. Its anomaly score is the reconstruction residual, so the reconstruction head stays FP32 and the INT8 variant is chosen by rank agreement on normal clips only.</p>
+<table><tr><th>Dataset</th><th>Task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th>Published reference</th></tr>{rows}</table>"""
+
+
+def real_slide(foot):
+    if not RS:
+        return ""
+    g = RC["motion_gate"]
+    rows = "".join(f"<tr><td><b>{r['dataset']}</b><br><span style='font-size:13px;color:#666'>{r['task']}</span></td><td>{r['metric']}</td>"
+                   f"<td class='n'>{r['fp32']:.3f}</td><td class='n'><b>{r['int8']:.3f}</b></td><td class='n'>{dpts(r)}</td>"
+                   f"<td class='n'>{'%.3f' % r['reference'] if r['reference'] else '–'}</td></tr>" for r in RS)
+    worst = max(100 * (r['fp32'] - r['int8']) for r in RS)
+    return f"""<div class="s"><div class="bar"></div><h2>Real public data: the INT8 recipe holds outside the simulator</h2>
+ <div class="g2" style="grid-template-columns:1.55fr 1fr;gap:26px"><div><table style="font-size:15px"><tr><th>Dataset · task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th class="n">Ref.</th></tr>{rows}</table>
+ <p style="font-size:13px;color:#666;margin:8px 0 0">Ref.: official DCASE 2020 baseline (full training set) · PatchCore WRN-50 · human listeners. Data downloaded on demand, never redistributed.</p>
+ <img src="{img('docs/figures/real_data.png')}" style="width:100%;margin-top:10px"></div>
+ <div><div class="kp" style="grid-template-columns:1fr;margin:0">
+ <div class="k"><b>{pct(g['skip_rate'], 0)} skipped</b><span>real factory-CCTV frames filtered by the motion gate, while {pct(g['recall_moving'], 0)} of frames with moving people or objects still reach the CNN</span></div>
+ <div class="k"><b>≤ {worst:.1f} pts</b><span>largest INT8 loss across {len(RS)} real tasks (calibration chosen without test labels)</span></div>
+ <div class="k"><b>{pct(R_esc['plain_int8_all_layers']['acc'], 0)} → {pct(R_esc['int8']['acc'], 0)}</b><span>plain INT8 broke YAMNet (MobileNet); the label-free sensitivity rule kept {len(R_esc['quantization']['fp32_nodes'])} of 28 layers in FP32 and restored it</span></div></div></div></div>{foot(6)}</div>
+"""
 
 
 def run_row(p, n, g=False):
@@ -144,7 +186,7 @@ Host: {host['cpu']}, {host['threads']} threads, ONNX Runtime {host['onnxruntime'
 The CPU INT8 speed-up is modest ({best_sp:.2f}× at best) because this host has no VNNI/AMX, and the INT8 RSS is slightly <i>higher</i> because of QDQ runtime buffers. Both are reported as measured.</p></div>
 <figure><img src="{img('docs/figures/accuracy.png')}"><figcaption>Fig. 2. Accuracy on held-out seeds (video n={a['video']['n_samples']}, audio n={a['audio']['n_samples']}).</figcaption></figure>
 </div>
-<figure><img src="{img('docs/figures/throughput_latency.png')}" style="width:70%"><figcaption>Fig. 3. Aggregate throughput and per-tick latency against concurrent streams (FP32 and INT8).</figcaption></figure>
+<figure><img src="{img('docs/figures/throughput_latency.png')}" style="width:56%"><figcaption>Fig. 3. Aggregate throughput and per-tick latency against concurrent streams (FP32 and INT8).</figcaption></figure>
 <p><b>Robustness finding.</b> The first model scored 91% clean but only <b>20%</b> (chance) on stressed video. Adding automatic-gain normalisation, a 3×3 area pre-filter and
 degradation-augmented training raised stressed accuracy to <b>{pct(a['video']['fp32']['stressed']['acc'], 0)}</b> (FP32) and {pct(a['video']['int8']['stressed']['acc'], 0)} (INT8) while clean accuracy rose to {pct(a['video']['fp32']['clean']['acc'])}.
 Low light remains the dominant risk, which is why the fallback layer monitors it (Section 5).</p>
@@ -155,7 +197,7 @@ Datasheet TOPS are INT8 <i>sparse</i>, so dense = ½ and FP16 = ¼; FP32 uses CU
 <b>Memory</b> = JetPack baseline 1.6 GB + CUDA/TRT context 0.5 GB + NV12 decode pools (12 surfaces per stream) + weights + activations. <b>Decode</b> = pixel rate ÷ NVDEC capacity (1080p30 equivalents).
 A tier <i>fits</i> when all three are ≤ 75% headroom. The recommendation is the cheapest tier that fits, scaling out when none does. Every constant lives in <code>assumptions.json</code> with a source.
 The same file drives the Python CLI and the web UI; a parity test checks they agree. <code>scripts/jetson/run_trt.sh</code> + <code>calibrate_from_trt.py</code> replace the assumed efficiency with a measured one on real hardware.</p>
-<figure><img src="{img('docs/figures/jetson_capacity.png')}" style="width:68%"><figcaption>Fig. 4. 1080p15 streams sustainable at ≤75% utilisation. At FP32 the GPU is the bottleneck; at INT8 it moves to NVDEC decode, so <b>INT8 turns a compute problem into an I/O problem</b>.</figcaption></figure>
+<figure><img src="{img('docs/figures/jetson_capacity.png')}" style="width:54%"><figcaption>Fig. 4. 1080p15 streams sustainable at ≤75% utilisation. At FP32 the GPU is the bottleneck; at INT8 it moves to NVDEC decode, so <b>INT8 turns a compute problem into an I/O problem</b>.</figcaption></figure>
 
 <h2>4. Bandwidth and cost estimator (deliverable 2)</h2>
 <p><b>Raw path</b>: Σ stream bitrates (1080p H.265 3.2 Mbit/s, Opus 32 kbit/s) → data cost, plus cloud GPUs at 16 streams per g5.xlarge ($1.006/h), plus 30-day storage. <b>Edge path</b>:
@@ -163,7 +205,7 @@ events/h × measured JSON size ({R['events']['bytes_mean']:.0f} B) × 1.15 frami
 In the default scenario (8 cams + 8 mics, 6 events/h/stream, metered fibre at €0.05/GB) uplink falls by <b>{BW['reduction_factor']:,.0f}×</b>, monthly cost goes from €{BW['raw_total_eur_month']:,.0f} to €{BW['edge_total_eur_month']:,.0f}, and payback is {BW['payback_months'] * 30:.0f} days.
 <b>Sensitivity.</b> On a 5G IoT plan (€1.50/GB) raw costs €{BW5G['raw_total_eur_month']:,.0f}/month. On a free on-prem LAN the saving is still €{BWLAN['saving_eur_month']:,.0f}/month, from the GPU and storage avoided.
 At 120 events/h/stream the edge uplink is still under 0.1 Mbit/s. The estimator reports <i>no payback</i> rather than a fake one when edge saves nothing (test #18).</p>
-<figure><img src="{img('docs/figures/cost.png')}" style="width:66%"><figcaption>Fig. 5. Monthly cost components and 36-month cumulative cost (default scenario).</figcaption></figure>
+<figure><img src="{img('docs/figures/cost.png')}" style="width:52%"><figcaption>Fig. 5. Monthly cost components and 36-month cumulative cost (default scenario).</figcaption></figure>
 
 <h2>5. Capability matrix</h2>
 <table><tr><th>Capability (1080p15 unless stated; ≤75% utilisation)</th>{''.join(f'<th>{TL[k]}</th>' for k in TIERS)}</tr>
@@ -176,14 +218,15 @@ Orin NX 16GB adds DLA offload and NVENC evidence clips, and handles YOLOv8s INT8
 <table><tr><th>Failure</th><th>Detection</th><th>Fallback</th><th>Test</th><th>Live-demo evidence</th></tr>
 {''.join(f'<tr><td>{a_}</td><td>{b_}</td><td>{c_}</td><td>{d_}</td><td>{e_}</td></tr>' for a_, b_, c_, d_, e_ in FALLBACKS)}
 </table>
-<figure><img src="{img('docs/figures/demo_timeline.png')}" style="width:70%"><figcaption>Fig. 6. Live demo (95 s, 4 zones): injected failures and controller response. Incident recall {pct(D['event_metrics']['incident_recall'], 0)}; event precision {pct(D['event_metrics']['precision_excl_injected_drift'], 0)} outside the injected-drift window ({D['event_metrics']['fp_during_drift']} false alarms leaked during drift before the shadow check escalated). {D['uplink_bytes'] / 1e3:.1f} kB sent instead of {D['raw_equivalent_bytes'] / 1e6:.0f} MB raw.</figcaption></figure>
+<figure><img src="{img('docs/figures/demo_timeline.png')}" style="width:58%"><figcaption>Fig. 6. Live demo (95 s, 4 zones): injected failures and controller response. Incident recall {pct(D['event_metrics']['incident_recall'], 0)}; event precision {pct(D['event_metrics']['precision_excl_injected_drift'], 0)} outside the injected-drift window ({D['event_metrics']['fp_during_drift']} false alarms leaked during drift before the shadow check escalated). {D['uplink_bytes'] / 1e3:.1f} kB sent instead of {D['raw_equivalent_bytes'] / 1e6:.0f} MB raw.</figcaption></figure>
 
-<h2>7. Verification, limitations and next steps</h2>
-<p><b>Verification (deliverable 3).</b> 36 automated tests (<code>pytest</code>, ≈8 s, incl. Python↔browser parity) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
+{real_section()}
+<h2>8. Verification, limitations and next steps</h2>
+<p><b>Verification (deliverable 3).</b> 45 automated tests (<code>pytest</code>, ≈20 s, incl. Python↔browser parity and real-data guards) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
 sizing monotonicity, Python↔JS parity, the sourcing of every assumption, fusion rules, all fallback policies, store-and-forward ordering and eviction, an HTTP round-trip with an outage, an end-to-end demo and headless UI rendering (<code>docs/VERIFICATION.md</code>).</p>
-<p><b>Limitations.</b> (1) The Jetson figures are <i>modelled</i>; host figures are measured on a CPU. (2) The data is synthetic: accuracy validates the pipeline and the quantization deltas, not field performance.
+<p><b>Limitations.</b> (1) The Jetson figures are <i>modelled</i>; host figures are measured on a CPU. (2) The core benchmark is synthetic. Section 7 checks the INT8 recipe on real public data, but not on the customer's own site.
 (3) The random-feature trunk trades accuracy for a dependency-free toolchain; a production deployment would fine-tune a detector (e.g. YOLOv8n) on site data.
-<b>Next steps.</b> Run <code>run_trt.sh</code> on Orin Nano and NX to calibrate efficiency; replace the synthetic clips with anonymised site recordings; add DLA placement and DeepStream batching; add an MQTT transport.</p>
+<b>Next steps.</b> Run <code>run_trt.sh</code> on Orin Nano and NX to calibrate efficiency; fine-tune on anonymised site recordings; add DLA placement and DeepStream batching; add an MQTT transport.</p>
 <p style="font-size:7.6pt;margin:4px 0 1px"><b>Sources</b> (full URLs in <code>jetson_sim/assumptions.json</code>):</p>
 <ol class="refs">{''.join(f"<li>{s['title']} ({s['url'].split('/')[2]})</li>" for s in A['sources'].values())}</ol>
 </body></html>"""
@@ -218,7 +261,7 @@ th { background: #eef5fd; color: #0e3d7e; }
 def slides():
     a = acc
     v = M["video"]
-    foot = lambda n: f'<div class="foot"><span>Gaurav Rai · GIZ AI Innovation Challenge 2027 · Ch V</span><span>{n} / 6</span></div>'  # noqa: E731
+    foot = lambda n: f'<div class="foot"><span>Gaurav Rai · GIZ AI Innovation Challenge 2027 · Ch V</span><span>{n} / {7 if RS else 6}</span></div>'  # noqa: E731
     caps = capability_rows()
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slides — Jetson Quantized Stream Profiler</title><style>{SCSS}</style></head><body>
 <div class="s title">
@@ -229,7 +272,7 @@ def slides():
   <div class="k"><b>{100 * a['video']['delta_acc_clean']:+.1f} pts</b><span>INT8 accuracy cost ({pct(a['video']['agreement_clean'])} agreement)</span></div>
   <div class="k"><b>{BW['reduction_factor']:,.0f}×</b><span>less uplink than raw streams</span></div>
   <div class="k"><b>{BW['payback_months'] * 30:.0f} days</b><span>Jetson payback (default scenario)</span></div>
-  <div class="k"><b>36 / 36</b><span>verification tests passing</span></div>
+  <div class="k"><b>45 / 45</b><span>verification tests passing</span></div>
  </div>
  <div style="display:flex;gap:26px;align-items:flex-end;margin-top:8px"><img src="{img('docs/figures/mosaic_still.png')}" style="width:520px;border-radius:10px;border:2px solid rgba(255,255,255,.35)">
  <div style="font-size:17px;color:#dbe9fb;line-height:1.6">Live prototype: 4 synthetic camera+mic zones<br>→ INT8 pre-analysis on the edge<br>→ fused JSON situations to a central server<br><br><b style="color:#fff;font-size:19px">Gaurav Rai</b><br>github.com/gauravrai1704/Jetson_sim<br>▶ gauravrai1704.github.io/Jetson_sim</div></div>
@@ -269,7 +312,7 @@ def slides():
  <div class="k"><b>€{BW5G['raw_total_eur_month']:,.0f}</b><span>raw/month on 5G IoT (€1.50/GB)</span></div>
  <div class="k"><b>−{pct(1 - BW['tco_3y_edge_eur'] / BW['tco_3y_raw_eur'], 0)}</b><span>3-year TCO incl. Jetson + energy</span></div></div>
  <img src="{img('docs/figures/cost.png')}" style="width:86%;display:block;margin:0 auto">{foot(5)}</div>
-<div class="s"><div class="bar"></div><h2>Reliability: every failure has a detector, a fallback and a test</h2>
+{real_slide(foot)}<div class="s"><div class="bar"></div><h2>Reliability: every failure has a detector, a fallback and a test</h2>
  <div class="g2" style="grid-template-columns:1fr 1.1fr"><div><table><tr><th>Failure</th><th>Fallback</th></tr>
  <tr><td>INT8 drift</td><td>FP32 shadow check → INT8→FP16→FP32</td></tr><tr><td>Thermal / overload</td><td>halve fps → shed low-priority streams</td></tr>
  <tr><td>Camera blind / frozen</td><td>audio-only, flagged <i>degraded</i></td></tr><tr><td>Mic dead / clipping</td><td>video-only</td></tr>
@@ -278,9 +321,9 @@ def slides():
  <div class="k"><b>{round(D['event_metrics']['incident_recall'] * D['event_metrics']['incidents'])} / {D['event_metrics']['incidents']}</b><span>incidents detected: {len(D['fused_situations'])} fused + 1 audio-only while camera blind</span></div>
  <div class="k"><b>{pct(D['event_metrics']['precision_excl_injected_drift'], 0)}</b><span>event precision outside the injected INT8-drift window</span></div>
  <div class="k"><b>{D['reduction_factor']:,.0f}×</b><span>less uplink in the live run ({D['uplink_bytes'] / 1e3:.0f} kB vs {D['raw_equivalent_bytes'] / 1e6:.0f} MB)</span></div>
- <div class="k"><b>36 tests</b><span>green in ≈8 s · <code>pytest -q</code></span></div></div>
+ <div class="k"><b>45 tests</b><span>green in ≈20 s · <code>pytest -q</code></span></div></div>
  <p style="font-size:16px;margin:0"><b>Next:</b> calibrate on a real Orin with <code>run_trt.sh</code> → site data → MQTT + DeepStream.</p></div></div>
- <img src="{img('docs/figures/demo_timeline.png')}" style="width:60%;display:block;margin:8px auto 0">{foot(6)}</div>
+ <img src="{img('docs/figures/demo_timeline.png')}" style="width:60%;display:block;margin:8px auto 0">{foot(7 if RS else 6)}</div>
 </body></html>"""
 
 

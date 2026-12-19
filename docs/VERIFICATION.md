@@ -1,4 +1,4 @@
-# Verification tests (36, `python -m pytest -q`)
+# Verification tests (45, `python -m pytest -q`)
 
 | # | Test | What it proves | Requirement |
 |---|---|---|---|
@@ -37,3 +37,12 @@
 | 34 | `test_js_preprocessing_matches_python` | browser port (site/edge-sim.js) produces the same video tensor (≤1e-4) and log-mel (≤2e-3) as Python | parity |
 | 35 | `test_js_port_accuracy_with_real_models` | browser pipeline through the real FP32/INT8 ONNX models: video ≥ 90%, audio ≥ 95%, INT8/FP32 agreement ≥ 90% | parity |
 | 36 | `test_site_sources_present` | GitHub Pages sources wired (index, live demo, worker) | site |
+| 37 | `test_auroc_and_pauc_match_brute_force` | AUROC / DCASE pAUC equal brute-force pairwise counting, ties included | metrics |
+| 38 | `test_tap_exposes_intermediate_and_prunes` | feature tap exposes intermediate tensors, prunes the head, makes batch dynamic | real-data tooling |
+| 39 | `test_autoencoder_learns_and_exports_identically` | numpy AE learns (guards the dead-ReLU-bottleneck bug) and its ONNX export matches numpy | real-data tooling |
+| 40 | `test_yamnet_frontend_shapes_and_mel_matrix` | YAMNet log-mel front-end: HTK mel matrix, DC bin excluded, 0.96 s patches | parity |
+| 41 | `test_dcase_logmel_matches_librosa` | DCASE log-mel features match librosa (≤ 0.05 dB) | parity |
+| 42 | `test_coreset_is_farthest_point_and_patch_features_shape` | PatchCore k-centre coreset covers data better than random; patch feature shapes | real-data tooling |
+| 43 | `test_real_results_int8_within_budget` | real data: INT8 within 2 pts of FP32 on MVTec AD, D-Fire, factory CCTV, ESC-50 | **real data** |
+| 44 | `test_real_results_machine_sound_and_motion_gate` | real data: machine-sound AUC above chance; motion gate on real CCTV (AUROC > 0.9, recall > 90%, skips > 20%) | **real data** |
+| 45 | `test_mixed_precision_rescues_depthwise_audio_cnn` | real data: plain INT8 collapses YAMNet; label-free mixed precision restores ≥ 0.98 cosine with < 50% FLOPs in FP32 | **real data** |

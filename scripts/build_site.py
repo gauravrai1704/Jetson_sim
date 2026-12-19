@@ -71,11 +71,40 @@ def values():
     }
 
 
+def _dpts(d):
+    v = round(100 * d, 1) + 0.0
+    return "0.0" if v == 0 else f"{v:+.1f}"
+
+
+def real_values():
+    """Real-data track rows (results/real/*.json) -> HTML table + headline numbers for the landing page."""
+    base = "results/real"
+    if not os.path.exists(f"{base}/summary.json"):
+        return {"real_rows": "<tr><td colspan=7>run <code>python -m jetson_sim real</code></td></tr>", "real_n": "5",
+                "gate_skip": "–", "gate_recall": "–", "gate_auroc": "–", "real_max_drop": "–", "mvtec_int8": "–", "person_int8": "–",
+                "dcase_fp32": "–", "dcase_int8": "–", "dcase_base": "–", "esc_int8": "–", "fire_int8": "–"}
+    S = json.load(open(f"{base}/summary.json"))["rows"]
+    rows = "".join(
+        f"<tr><td><b>{r['dataset']}</b><br><span class=note>{r['modality']}</span></td><td>{r['task']}</td><td>{r['metric']}</td>"
+        f"<td class=n>{r['fp32']:.3f}</td><td class=n>{r['int8']:.3f}</td><td class=n>{_dpts(r['int8'] - r['fp32'])}</td>"
+        f"<td class=n>{'%.3f' % r['reference'] if r['reference'] else '–'}<br><span class=note>{r['reference_name']}</span></td></tr>" for r in S)
+    cc = json.load(open(f"{base}/cctv.json"))
+    dc = json.load(open(f"{base}/dcase.json"))
+    by = {r["dataset"].split(" ")[0]: r for r in S}
+    return {"real_rows": rows, "real_n": str(len(S)),
+            "gate_skip": f"{100 * cc['motion_gate']['skip_rate']:.0f}%", "gate_recall": f"{100 * cc['motion_gate']['recall_moving']:.0f}%",
+            "gate_auroc": f"{cc['motion_gate']['auroc']:.3f}",
+            "real_max_drop": f"{max(100 * (r['fp32'] - r['int8']) for r in S):.1f}",
+            "mvtec_int8": f"{by['MVTec']['int8']:.3f}", "person_int8": f"{by['Industrial']['int8']:.3f}",
+            "fire_int8": f"{by['D-Fire']['int8']:.3f}", "esc_int8": f"{100 * by['ESC-50']['int8']:.1f}%",
+            "dcase_fp32": f"{dc['mean_auc_fp32']:.3f}", "dcase_int8": f"{dc['mean_auc_int8']:.3f}", "dcase_base": f"{dc['mean_auc_baseline']:.3f}"}
+
+
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
     html = open("site/index.html").read()
-    vals = values()
+    vals = {**values(), **real_values()}
     html = re.sub(r"\{\{(\w+)\}\}", lambda m: str(vals[m.group(1)]), html)
     open(os.path.join(OUT, "index.html"), "w").write(html)
     for f in ["style.css", "edge-sim.js", "live.js", "infer-worker.js"]:

@@ -57,6 +57,32 @@ Over 3 years, TCO is €45,450 → €2,573.
 - Incident recall 100%, event precision 87% (excluding the injected-drift window).
 - Uplink: 11.1 kB sent instead of 154 MB of raw streams.
 
+## Real public data (`python -m jetson_sim real`)
+
+The synthetic benchmark proves the pipeline. The **real-data track** checks the same edge recipe on **5 real public datasets**.
+The recipe is a pretrained or compact model, static INT8 QDQ, and a calibration and mixed-precision choice made **without test labels**.
+The datasets are downloaded on demand into `data/` and never redistributed. Sources, licences and citations are in [`docs/DATASETS.md`](docs/DATASETS.md); results are in `results/real/`.
+
+![real data](docs/figures/real_data.png)
+
+| Dataset (real) | Task | Metric | FP32 | INT8 | Δ | Reference |
+|---|---|---|---|---|---|---|
+| **MIMII + ToyADMOS** (DCASE 2020 T2), 6 machine types | unsupervised machine-fault detection from sound | mean AUC | 0.703 | 0.702 | −0.1 | 0.735 official baseline (trained on ~5× more clips) |
+| **MVTec AD** (MVTec, Munich), 8 categories | unsupervised visual defect detection | image AUROC | 0.961 | 0.948 | −1.3 | 0.991 PatchCore WRN-50 |
+| **D-Fire**, 4,306 official test images | fire / smoke alarm | AUROC | 0.909 | 0.907 | −0.2 | fire alone: 0.964 / 0.963 |
+| **Industrial static cameras**, 5 factory cameras | person in zone, leave-one-camera-out | AUROC | 0.983 | 0.983 | 0.0 | 31 of 33 person episodes caught |
+| **ESC-50**, 2,000 clips | 50-class sound events (YAMNet probe) | accuracy | 0.679 | 0.674 | −0.6 | 0.813 human listeners |
+
+What the real data showed. These are findings, not just scores:
+
+- **The motion gate holds on real footage.** On real factory CCTV it skips **43%** of frames, and **94%** of frames with a moving person or wheelbarrow still reach the CNN (AUROC 0.988, leave-one-camera-out).
+- **Plain INT8 can collapse, and the label-free rule catches it.** YAMNet (a MobileNet-v1 depthwise net) dropped to 0.57 cosine similarity with FP32, and ESC-50 accuracy fell from 68% to 5%. The cause is three deep layers with 20–120× channel-range imbalance. The same per-layer sensitivity rule that kept `conv0` in FP32 in the synthetic model kept 8 of 28 layers (33% of FLOPs) in FP32 and brought accuracy back to within 0.6 pts of FP32.
+- **ResNet-18 INT8 runs about 2× faster on CPU** (D-Fire: 6.3 → 3.1 ms per frame, MVTec: 4.3 → 2.3 ms) and is 4× smaller (11.1 → 2.8 MB).
+- **Where INT8 still costs:** small-detail inspection (MVTec *screw*: 0.899 → 0.823). That category is the one to ship in FP16 through the precision ladder.
+- **Two bugs found and fixed through real data, both kept as regression tests.**
+  - An 8-unit ReLU bottleneck in the DCASE autoencoder died during training; it is now linear.
+  - Border patches of periodic textures dominated PatchCore's score (grid AUROC 0.50). Per-position normalisation, learned from held-out *normal* images only, raised it to 0.91.
+
 ## Quick start
 
 ```bash
@@ -65,10 +91,10 @@ python -m jetson_sim build          # synth data -> models/*.onnx (FP32 + INT8),
 python -m jetson_sim bench          # FP32 vs INT8, 1..32 streams -> results/latest.json (~2 min)
 python -m jetson_sim demo           # live edge->server demo; open http://127.0.0.1:8765/#live
 python -m jetson_sim serve          # calculator UI at http://127.0.0.1:8765/
-python -m pytest -q                 # 36 verification tests
+python -m pytest -q                 # 45 verification tests
 ```
 
-The models and results are committed, so `demo`, `serve` and `pytest` work straight after cloning.
+The models and results are committed, so `demo`, `serve` and `pytest` work straight after cloning. `make real` re-runs the real-data track (about 4 GB of downloads, about 1 h on 4 CPU cores).
 The calculator also works offline: open `web/index.html` directly in a browser.
 
 CLI calculators:
@@ -84,7 +110,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | Runnable benchmark harness: FPS, latency, RAM, accuracy delta | `jetson_sim/bench.py`, `python -m jetson_sim bench`, `results/` |
 | Interactive Jetson sizing + bandwidth/cost calculator, 3 tiers, cited assumptions | `web/index.html` (+ `web/calc.js`), `jetson_sim/calculator.py`, `jetson_sim/assumptions.json` |
 | Edge-to-server sensor-fusion architecture diagram | `web/architecture.svg`, `docs/ARCHITECTURE.md` |
-| ≥ 10 verification tests | `tests/`: 36 tests, mapped in `docs/VERIFICATION.md` |
+| ≥ 10 verification tests | `tests/`: 45 tests, mapped in `docs/VERIFICATION.md` |
 | 3–4-page technical report (capability matrix, failure fallbacks) | `report/report.pdf` |
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
@@ -116,7 +142,7 @@ mics ────► 1 s log-mel (0.5 s hop) ───────────�
 ## Honesty notes
 - Host numbers are **measured on a CPU**. Jetson numbers are **modelled projections**: datasheet TOPS × an editable efficiency factor.
   `scripts/jetson/run_trt.sh` + `calibrate_from_trt.py` replace the assumed efficiency with a measured one on real hardware.
-- The data is synthetic by design (the brief asks for synthetic or anonymised data). Accuracy figures validate the *pipeline* (quantization deltas, robustness trends, fusion logic). They are not field accuracy.
+- The core benchmark is synthetic by design (the brief asks for synthetic or anonymised data). The real-data track adds evidence on public recordings, but it is still not the customer's own site. The DCASE subset uses about a fifth of the official training clips, and real-data latencies are batch-1 on a shared 4-core CPU.
 - Prices and link costs are indicative, every one is sourced in `assumptions.json`, and all of them can be edited in the UI.
 
 ---

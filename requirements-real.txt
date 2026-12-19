@@ -1,0 +1,6 @@
+# extra dependencies for the real-data track (python -m jetson_sim real)
+-r requirements.txt
+pandas>=2.0
+pyarrow>=14
+scipy>=1.10
+librosa>=0.10  # only used by a parity test
