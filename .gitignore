@@ -13,3 +13,9 @@ site/node_modules/
 site/package-lock.json
 data/
 *.whl
+docs/handbook/*.aux
+docs/handbook/*.log
+docs/handbook/*.toc
+docs/handbook/*.out
+docs/handbook/*.fls
+docs/handbook/*.fdb_latexmk

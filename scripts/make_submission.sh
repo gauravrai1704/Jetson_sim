@@ -7,7 +7,7 @@ OUT=submission
 TMP=$(mktemp -d)
 mkdir -p "$OUT" "$TMP/$NAME"
 git archive --format=tar HEAD | tar -x -C "$TMP/$NAME" --exclude="$OUT"
-rm -rf "$TMP/$NAME/$OUT"
+rm -rf "$TMP/$NAME/$OUT" "$TMP/$NAME/docs/handbook"  # handbook = presenter prep, kept in the repo only
 cp report/report.pdf "$TMP/$NAME/01_Technical_Report.pdf"
 cp slides/slides.pdf "$TMP/$NAME/02_Slides.pdf"
 cp slides/slides.pptx "$TMP/$NAME/02_Slides.pptx"
@@ -17,7 +17,7 @@ GIZ AI Innovation Challenge 2027 - Challenge V: Edge AI for Situation Analysis
 Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
 
 01_Technical_Report.pdf   4-page technical report (capability matrix, failure fallbacks)
-02_Slides.pdf / .pptx     6 slides
+02_Slides.pdf / .pptx     7 slides
 03_Demo_Run_Sheet.md      10-minute live demo script
 web/index.html            interactive Jetson sizing + bandwidth/cost calculator (open in any browser, works offline)
 README.md                 quick start; results; deliverables map
@@ -28,7 +28,9 @@ Run:   pip install -r requirements.txt
        python -m jetson_sim demo       (live edge->server demo, http://127.0.0.1:8765/#live)
 Website (live in-browser edge node, calculator): https://gauravrai1704.github.io/Jetson_sim/
 Source: https://github.com/gauravrai1704/Jetson_sim
-All data is synthetic. No personal data, confidential information or credentials are included.
+The core benchmark data is synthetic. The real-data track (python -m jetson_sim real) downloads public datasets
+on demand; none are redistributed (see docs/DATASETS.md). No personal data, confidential information or credentials
+are included.
 TXT
 rm -f "$OUT/$NAME.zip"
 (cd "$TMP" && zip -qr9 "$OLDPWD/$OUT/$NAME.zip" "$NAME")

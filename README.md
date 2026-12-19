@@ -131,6 +131,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | 3–4-page technical report (capability matrix, failure fallbacks) | `report/report.pdf` |
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
+| In-depth technical handbook (concepts, design, results, Q&A), LaTeX | [`docs/handbook/handbook.pdf`](docs/handbook/handbook.pdf) |
 
 ## Rebuild everything
 
