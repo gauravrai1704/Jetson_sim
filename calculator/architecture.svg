@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a4a5e"/></marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc3c3d"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0a8a1d"/></marker>
+    <style>
+      .t{font-size:13px;fill:#191919;font-weight:600}.s{font-size:11px;fill:#4d5866}.h{font-size:15px;font-weight:700;fill:#0e3d7e}
+      .box{fill:#fff;stroke:#c9d3de;stroke-width:1.2}.acc{fill:#eef5fd;stroke:#257de0;stroke-width:1.4}
+      .q{fill:#fff4ec;stroke:#f47230;stroke-width:1.4}.hl{fill:#eafaf3;stroke:#00b894;stroke-width:1.4}
+      .ln{stroke:#3a4a5e;stroke-width:1.6;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="1200" height="600" fill="#f8fafc"/>
+  <!-- sensors -->
+  <text x="20" y="30" class="h">Sensors (per zone)</text>
+  <g>
+    <rect x="20" y="50" width="150" height="70" rx="10" class="box"/><text x="34" y="78" class="t">📷 IP cameras ×N</text><text x="34" y="98" class="s">1080p H.265 · 15 fps</text>
+    <rect x="20" y="140" width="150" height="70" rx="10" class="box"/><text x="34" y="168" class="t">🎙 Microphones ×N</text><text x="34" y="188" class="s">16 kHz mono</text>
+  </g>
+  <!-- edge node -->
+  <rect x="200" y="15" width="640" height="440" rx="16" fill="#ffffff" stroke="#0e3d7e" stroke-width="2"/>
+  <text x="220" y="42" class="h">NVIDIA Jetson Orin edge node (Nano / NX / AGX)</text>
+  <rect x="220" y="55" width="150" height="70" rx="10" class="box"/><text x="232" y="80" class="t">NVDEC + VIC</text><text x="232" y="98" class="s">HW decode, 3×3 area</text><text x="232" y="112" class="s">scale → 96×96</text>
+  <rect x="220" y="140" width="150" height="70" rx="10" class="box"/><text x="232" y="165" class="t">Audio front-end</text><text x="232" y="183" class="s">1 s window, 0.5 s hop</text><text x="232" y="197" class="s">40-band log-mel</text>
+  <rect x="390" y="55" width="150" height="70" rx="10" class="box"/><text x="402" y="80" class="t">Pre-analysis</text><text x="402" y="98" class="s">AGC + motion channels</text><text x="402" y="112" class="s">motion-change gate</text>
+  <rect x="560" y="55" width="260" height="155" rx="10" class="acc"/>
+  <text x="574" y="80" class="t">INT8 engines (TensorRT / ORT)</text>
+  <text x="574" y="100" class="s">video CNN 0.13 GFLOP · QDQ per-channel</text>
+  <text x="574" y="116" class="s">audio CNN 6 MFLOP · batched N streams</text>
+  <text x="574" y="136" class="s">mixed precision: sensitive conv0 in FP32</text>
+  <rect x="574" y="150" width="232" height="46" rx="8" fill="#fff" stroke="#9dc8f7"/>
+  <text x="586" y="170" class="s">FP32 shadow on 1/3 of batches →</text><text x="586" y="186" class="s">agreement monitor (drift detector)</text>
+  <rect x="560" y="230" width="260" height="95" rx="10" class="hl"/>
+  <text x="574" y="254" class="t">Sensor fusion</text>
+  <text x="574" y="273" class="s">k-of-n debouncing per modality</text>
+  <text x="574" y="289" class="s">video×audio rule pairing in 2 s window</text>
+  <text x="574" y="305" class="s">noisy-OR confidence · per-zone cooldown</text>
+  <rect x="220" y="230" width="320" height="95" rx="10" class="q"/>
+  <text x="234" y="254" class="t">Health &amp; fallback controller</text>
+  <text x="234" y="273" class="s">precision ladder INT8 → FP16 → FP32 on drift</text>
+  <text x="234" y="289" class="s">thermal / p95-latency load shedding (L1, L2)</text>
+  <text x="234" y="305" class="s">camera blind/frozen → audio-only (and vice versa)</text>
+  <rect x="560" y="345" width="260" height="90" rx="10" class="box"/>
+  <text x="574" y="369" class="t">Event builder + uplink</text>
+  <text x="574" y="388" class="s">JSON contract v1.0 (~314 B/event)</text>
+  <text x="574" y="404" class="s">store-and-forward, severity-aware eviction</text>
+  <text x="574" y="420" class="s">heartbeat 10 s · snapshot only on alarms</text>
+  <rect x="220" y="345" width="320" height="90" rx="10" class="box"/>
+  <text x="234" y="369" class="t">Profiler &amp; sizing model</text>
+  <text x="234" y="388" class="s">FPS · p50/p95/p99 latency · RAM · Δaccuracy</text>
+  <text x="234" y="404" class="s">→ Orin Nano / NX / AGX capacity &amp; cost</text>
+  <text x="234" y="420" class="s">(this repo: bench, calculator, web UI)</text>
+  <!-- edge arrows -->
+  <path d="M170 85 H220" class="ln"/><path d="M170 175 H220" class="ln"/>
+  <path d="M370 90 H390" class="ln"/><path d="M540 90 H560" class="ln"/>
+  <path d="M370 175 H560" class="ln"/>
+  <path d="M690 210 V230" class="ln"/><path d="M690 325 V345" class="ln"/>
+  <path d="M560 278 H540" stroke="#f47230" stroke-width="1.6" fill="none" marker-end="url(#a)" stroke-dasharray="4 3"/>
+  <path d="M470 230 V214 H560" stroke="#f47230" stroke-width="1.6" fill="none" marker-end="url(#a)" stroke-dasharray="4 3"/>
+  <!-- server -->
+  <rect x="900" y="15" width="285" height="440" rx="16" fill="#ffffff" stroke="#3a4a5e" stroke-width="2"/>
+  <text x="918" y="42" class="h">Central AI server</text>
+  <rect x="918" y="60" width="250" height="70" rx="10" class="box"/><text x="932" y="85" class="t">Ingest API (HTTPS / MQTT)</text><text x="932" y="104" class="s">schema validation · dedupe · auth</text><text x="932" y="119" class="s">raw-equivalent accounting</text>
+  <rect x="918" y="145" width="250" height="70" rx="10" class="box"/><text x="932" y="170" class="t">Situation board</text><text x="932" y="189" class="s">site-wide correlation · escalation</text><text x="932" y="204" class="s">MES / SCADA / ticketing hooks</text>
+  <rect x="918" y="230" width="250" height="80" rx="10" class="box"/><text x="932" y="255" class="t">Heavy verification (on demand)</text><text x="932" y="274" class="s">large model on snapshots / clips</text><text x="932" y="290" class="s">pulled only for high/critical events</text>
+  <rect x="918" y="325" width="250" height="70" rx="10" class="box"/><text x="932" y="350" class="t">Fleet ops</text><text x="932" y="369" class="s">health, precision mode, model rollout,</text><text x="932" y="384" class="s">INT8 recalibration data requests</text>
+  <path d="M1043 130 V145" class="ln"/><path d="M1043 215 V230" class="ln"/>
+  <!-- uplink -->
+  <path d="M820 390 H860 V95 H918" stroke="#0a8a1d" stroke-width="3" fill="none" marker-end="url(#ag)"/>
+  <rect x="846" y="140" width="28" height="190" rx="6" fill="#0a8a1d"/>
+  <text x="865" y="318" class="s" transform="rotate(-90 865 318)" style="fill:#fff;font-weight:700;font-size:11.5px">JSON events · ~kbit/s</text>
+  <path d="M918 360 H880 V420 H820" stroke="#3a4a5e" stroke-width="1.4" fill="none" marker-end="url(#a)" stroke-dasharray="5 4"/>
+  <text x="846" y="470" class="s">config / OTA</text>
+  <!-- raw path comparison -->
+  <rect x="20" y="480" width="1165" height="100" rx="14" fill="#fff" stroke="#f1c4c4"/>
+  <text x="38" y="506" class="t" style="fill:#a01f20">Baseline (what the edge node replaces): every raw stream shipped to the central GPU server</text>
+  <path d="M60 540 H1120" stroke="#dc3c3d" stroke-width="10" stroke-opacity=".18"/>
+  <path d="M60 540 H1120" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#ar)"/>
+  <text x="70" y="567" class="s">8 cams + 8 mics (1080p H.265 + Opus): ≈ 25.9 Mbit/s sustained · ≈ 8.4 TB/month · 1 cloud GPU per 16 streams · 30-day raw retention</text>
+  <text x="900" y="567" class="s" style="fill:#006c10;font-weight:700">edge events: ≈ 1.5 kbit/s · ≈ 0.5 GB/month</text>
+</svg>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jetson Quantized Stream Profiler &amp; Bandwidth Sim · Edge AI for situation analysis</title>
+<meta name="description" content="FP32 vs INT8 multi-stream video+audio pre-analysis, Jetson Orin sizing, and edge-vs-cloud bandwidth economics. Includes a live edge node running real INT8 models in your browser.">
+<meta property="og:title" content="Jetson Quantized Stream Profiler & Bandwidth Sim">
+<meta property="og:description" content="16,991× less uplink · 96.4% INT8 accuracy (Δ -1.2 pts) · live in-browser edge node">
+<meta property="og:image" content="figures/mosaic_still.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ff8a4c'/><path d='M8 22V10h4l4 7 4-7h4v12' stroke='%231b0f06' stroke-width='3' fill='none'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="top"><div class="wrap">
+  <b>Jetson<span>·</span>Sim</b>
+  <div class="links">
+    <a href="#live">Live demo</a><a href="#results">Results</a><a href="#realdata">Real data</a><a href="#architecture">Architecture</a><a href="#reliability">Fallbacks</a><a href="calculator/">Calculator</a><a href="#reproduce">Reproduce</a>
+    <a href="https://github.com/gauravrai1704/Jetson_sim">GitHub ↗</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">GIZ AI Innovation Challenge 2027 · Ch V · Edge AI for situation analysis</div>
+  <h1>Analyse on the Jetson.<br>Send <em>events</em>, not video.</h1>
+  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop. The same INT8 recipe is then <b>validated on 5 real public datasets</b>: MIMII/ToyADMOS machine sounds, MVTec AD defects, D-Fire, real factory CCTV and ESC-50. On these it <b>beats the official DCASE 2020 machine-fault baseline</b> (0.821 vs 0.735 AUC) and <b>human listeners on ESC-50</b> (85.2% at INT8).</p>
+  <div class="cta">
+    <a class="btn pri" href="#live">▶ Run the live edge node in your browser</a>
+    <a class="btn" href="calculator/">Jetson sizing &amp; cost calculator</a>
+    <a class="btn" href="report.pdf">Technical report (PDF)</a>
+    <a class="btn" href="slides.pdf">Slides</a>
+    <a class="btn" href="https://github.com/gauravrai1704/Jetson_sim">Source on GitHub</a>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">16,991<small>×</small></div><div class="l">less uplink: 25.9 Mbit/s of raw 1080p H.265 + Opus becomes 1.5 kbit/s of JSON events (8 cameras + 8 mics)</div></div>
+    <div class="kpi"><div class="v">96.4%</div><div class="l">INT8 video accuracy against 97.6% for FP32 (97.4% top-1 agreement). The model is 3.6× smaller</div></div>
+    <div class="kpi"><div class="v">€1,197<small>/mo</small></div><div class="l">saved against a cloud GPU pipeline. A Jetson Orin Nano pays for itself in ~6 days, and 3-year TCO is €2,573 against €45,450</div></div>
+    <div class="kpi"><div class="v">48</div><div class="l">automated verification tests, including a Python↔JS calculator parity check and a browser-port check against the real models</div></div>
+  </div>
+</div></header>
+
+<section id="live"><div class="wrap">
+  <h2>A live edge node, running in this tab</h2>
+  <p class="sub">Four synthetic factory zones, each with a camera and a microphone, are rendered at 15 fps. The <b>real INT8 and FP32 ONNX models from this repo</b> run on them inside a Web Worker with ONNX Runtime Web (WebAssembly). Detections pass through the same k-of-n debouncing and video×audio fusion rules as the Python edge node, and only confirmed JSON events reach the simulated uplink. You can inject incidents, blind a camera or cut the WAN link. The latency shown is measured on <i>your</i> device.</p>
+  <div id="lv-banner" class="banner"></div>
+  <div class="bar">
+    <span id="lv-status" class="pill">loading models (≈1 MB) and WASM runtime…</span>
+    <span class="seg" role="group" aria-label="precision"><button data-prec="int8" aria-pressed="true">INT8</button><button data-prec="fp32" aria-pressed="false">FP32</button></span>
+    <button id="lv-wan" class="btn">Cut WAN uplink</button>
+    <label class="note"><input type="checkbox" id="lv-auto" checked> scripted shift (an incident every ~13 s)</label>
+  </div>
+  <div class="live">
+    <div class="cams">
+      <div class="cam"><canvas id="cam0" width="320" height="180"></canvas><select id="inj0" aria-label="inject in zone 1"></select></div>
+      <div class="cam"><canvas id="cam1" width="320" height="180"></canvas><select id="inj1" aria-label="inject in zone 2"></select></div>
+      <div class="cam"><canvas id="cam2" width="320" height="180"></canvas><select id="inj2" aria-label="inject in zone 3"></select></div>
+      <div class="cam"><canvas id="cam3" width="320" height="180"></canvas><select id="inj3" aria-label="inject in zone 4"></select></div>
+    </div>
+    <div>
+      <div class="lk">
+        <div><b id="k-raw">–</b><span>raw streams would have sent</span></div>
+        <div><b id="k-up">–</b><span>actually uplinked (events + heartbeats)</span></div>
+        <div><b id="k-red">–</b><span>bandwidth reduction</span></div>
+        <div><b id="k-i8">–</b><span>INT8 video, p50 per stream</span></div>
+        <div><b id="k-f32">–</b><span>FP32 video, p50 per stream</span></div>
+        <div><b id="k-sp">–</b><span>INT8 speed-up on your CPU</span></div>
+        <div><b id="k-inf">0</b><span>model inferences</span></div>
+        <div><b id="k-ev">0</b><span>events emitted</span></div>
+        <div><b id="k-q">0</b><span>queued (store-and-forward)</span></div>
+      </div>
+      <canvas id="lv-spark" width="560" height="70"></canvas>
+      <div class="legend">inference latency per stream: <i style="background:#ff8a4c"></i>INT8 <i style="background:#4ea1ff"></i>FP32</div>
+      <div id="lv-feed"></div>
+      <pre id="lv-json">// the latest fused event JSON appears here</pre>
+    </div>
+  </div>
+  <p class="note">In the browser, ONNX Runtime Web runs INT8 QDQ graphs on single-threaded WASM SIMD, so the INT8 speed-up here is a lower bound. On a Jetson, TensorRT runs the same graphs on INT8 tensor cores and DLA (see the <a href="calculator/">sizing model</a>). The 4 zones use a 9-frame synthetic generator ported 1:1 from <code>jetson_sim/synth.py</code>. Its accuracy is checked against the Python pipeline in <code>tests/test_site.py</code>.</p>
+</div></section>
+
+<section id="results" class="alt"><div class="wrap">
+  <h2>Measured results</h2>
+  <p class="sub">Every number on this page is generated from <code>results/latest.json</code> by <code>python -m jetson_sim all</code>. Host: Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads, ONNX Runtime 1.29.0, 300 ticks at 15 fps per configuration, each run in a fresh process.</p>
+  <div class="grid2">
+    <figure><img src="figures/throughput_latency.png" alt="throughput and latency vs streams" loading="lazy"><figcaption>Throughput and tick latency (p50/p95) from 1 to 32 video+audio streams. Every configuration keeps up with real time at 15 fps.</figcaption></figure>
+    <figure><img src="figures/accuracy.png" alt="accuracy FP32 vs INT8" loading="lazy"><figcaption>Accuracy, FP32 vs INT8, on clean and stressed input (low light + noise, 0 dB SNR audio).</figcaption></figure>
+    <figure><img src="figures/jetson_capacity.png" alt="jetson capacity" loading="lazy"><figcaption>Streams per Jetson tier from the cited sizing model (compute, memory and NVDEC limits, 75% headroom).</figcaption></figure>
+    <figure><img src="figures/cost.png" alt="cost" loading="lazy"><figcaption>Monthly cost and 3-year TCO: raw streaming to a cloud GPU vs edge events.</figcaption></figure>
+  </div>
+  <h3 style="margin-top:36px">FP32 vs INT8 accuracy delta</h3>
+  <table>
+    <tr><th></th><th class="n">FP32</th><th class="n">INT8 (QDQ, per-channel)</th><th class="n">Δ</th></tr>
+    <tr><td>Video, clean (n=420)</td><td class="n">97.6%</td><td class="n">96.4%</td><td class="n">-1.2 pts · 97.4% agreement</td></tr>
+    <tr><td>Video, stressed (gain 0.45 + σ12 noise)</td><td class="n">72.1%</td><td class="n">70.2%</td><td class="n">-1.9 pts</td></tr>
+    <tr><td>Audio, clean / 0 dB SNR (n=300)</td><td class="n">100.0% / 97.7%</td><td class="n">99.3% / 97.7%</td><td class="n">-0.7 pts</td></tr>
+    <tr><td>Video model size</td><td class="n">835 kB</td><td class="n">232 kB</td><td class="n">3.6× smaller</td></tr>
+    <tr><td>Inference speed-up, host CPU p50</td><td class="n">1×</td><td class="n">up to 1.59×</td><td class="n">TensorRT on Orin: <code>run_trt.sh</code></td></tr>
+  </table>
+</div></section>
+
+<section id="realdata"><div class="wrap">
+  <h2>Does it hold on real data? 5 public datasets, 2 published baselines beaten</h2>
+  <p class="sub">Synthetic clips prove the pipeline. Real recordings test the claims. The same recipe is applied to each dataset: a pretrained or compact model, static INT8 with a label-free choice of calibration, batch-1 latency and events instead of streams. No dataset file is redistributed; <code>python -m jetson_sim real</code> downloads them and regenerates every number below (<a href="https://github.com/gauravrai1704/Jetson_sim/blob/main/docs/DATASETS.md">sources &amp; licences</a>).</p>
+  <div class="kpis" style="margin:0 0 26px">
+    <div class="kpi"><div class="v">0.821</div><div class="l">machine-fault AUC on unseen MIMII/ToyADMOS clips, against 0.735 for the official DCASE 2020 baseline: better on 6/6 machine types, with no neural network (0.5 ms per 10-s clip)</div></div>
+    <div class="kpi"><div class="v">85.2%</div><div class="l">ESC-50 accuracy at INT8 (50 sound classes), above human listeners (81.3%). Plain INT8 broke this network (3%); per-layer mixed precision fixed it</div></div>
+    <div class="kpi"><div class="v">43%</div><div class="l">of real factory-CCTV frames skipped by the motion gate, while 94% of frames with a moving person or wheelbarrow still reach the CNN (AUROC 0.988)</div></div>
+    <div class="kpi"><div class="v">≤ 1.3 <small>pts</small></div><div class="l">largest INT8 loss on any real task. Defects (MVTec AD) 0.948, person-in-zone 0.983 AUROC at INT8</div></div>
+  </div>
+  <figure><img src="figures/real_data.png" alt="FP32 vs INT8 on real datasets" style="background:#fff" loading="lazy"><figcaption>FP32 vs INT8 on every real dataset. Dashed lines mark the published reference where one exists.</figcaption></figure>
+  <table style="margin-top:22px">
+    <tr><th>Dataset</th><th>Task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th class="n">Reference</th></tr>
+    <tr><td><b>MIMII + ToyADMOS (DCASE 2020 T2)</b><br><span class=note>machine sound</span></td><td>fault detection, official autoencoder re-implemented (6 machine types)</td><td>AUC</td><td class=n>0.703</td><td class=n>0.702</td><td class=n>-0.1</td><td class=n>0.735<br><span class=note>official DCASE baseline (full train set)</span></td></tr><tr><td><b>MIMII + ToyADMOS: edge detector</b><br><span class=note>machine sound</span></td><td>fault detection, per-machine Gaussian, no neural network (unseen confirmation clips)</td><td>AUC</td><td class=n>0.821</td><td class=n>no NN</td><td class=n>–</td><td class=n>0.735 ✓<br><span class=note>official DCASE baseline; beaten on 6/6 machine types</span></td></tr><tr><td><b>MVTec AD</b><br><span class=note>inspection camera</span></td><td>unsupervised defect detection (8 categories)</td><td>image AUROC</td><td class=n>0.961</td><td class=n>0.948</td><td class=n>-1.3</td><td class=n>0.991<br><span class=note>PatchCore, WideResNet-50 (CVPR 2022)</span></td></tr><tr><td><b>D-Fire</b><br><span class=note>camera</span></td><td>fire / smoke alarm (4306 test images)</td><td>alarm AUROC</td><td class=n>0.909</td><td class=n>0.907</td><td class=n>-0.2</td><td class=n>–<br><span class=note></span></td></tr><tr><td><b>Industrial static cameras</b><br><span class=note>factory CCTV</span></td><td>person in zone (leave-one-video-out)</td><td>AUROC</td><td class=n>0.983</td><td class=n>0.983</td><td class=n>0.0</td><td class=n>–<br><span class=note></span></td></tr><tr><td><b>ESC-50</b><br><span class=note>environmental sound</span></td><td>50-class event recognition (5-fold CV)</td><td>accuracy</td><td class=n>0.859</td><td class=n>0.852</td><td class=n>-0.7</td><td class=n>0.813 ✓<br><span class=note>human listeners (Piczak 2015); dataset CNN baseline 0.645</span></td></tr>
+  </table>
+  <p class="note" style="margin-top:14px">Machine sound, two detectors. <b>Edge detector</b>: per machine ID, a Gaussian over clip-level log-mel statistics (mean, spread, peak), with two variants z-scored on normal training clips and fused. It needs no neural network and no anomaly labels, nothing is tuned per machine type, and its 0.821 AUC is measured on a second, disjoint test sample that was never used for any choice. <b>INT8 study</b>: our numpy re-implementation of the official autoencoder baseline reaches 0.703 FP32 and 0.702 INT8 on 600 training clips per type, about a fifth of the official set. ESC-50: near-silent padding is dropped and a linear probe classifies YAMNet patch embeddings; the silence threshold is chosen by nested cross-validation, never on the test fold.</p>
+</div></section>
+
+<section id="quant" class="alt"><div class="wrap">
+  <h2>How the INT8 accuracy was recovered</h2>
+  <p class="sub">A naive INT8 conversion lost 17 points. Three measured steps, all automated in <code>jetson_sim/models.py</code>, brought it back to within about one point of FP32.</p>
+  <div class="grid3">
+    <div class="card"><span class="tag">step 1</span><h3>Calibration ablation</h3><p>MinMax and Entropy kept 78.3% top-1 agreement with FP32. <b>Percentile</b> calibration clips activation outliers and reached 90.2%, so the pipeline selects it automatically.</p></div>
+    <div class="card"><span class="tag">step 2</span><h3>Per-layer sensitivity sweep</h3><p>Each conv was kept in FP32 in turn. <code>conv0</code> (3 input channels, hand-crafted Sobel/Laplacian filters) mattered most: keeping it in FP32 lifts agreement to <b>97.0%</b> at almost no cost in FLOPs.</p></div>
+    <div class="card"><span class="tag">step 3</span><h3>Runtime guard-rail</h3><p>On the device, an FP32 <b>shadow check</b> rotates across zones. If INT8 agreement drops below 85% (new camera, stale calibration), the precision ladder escalates INT8 → FP16 → FP32 and requests recalibration.</p></div>
+  </div>
+</div></section>
+
+<section id="architecture"><div class="wrap">
+  <h2>Edge-to-server sensor-fusion architecture</h2>
+  <p class="sub">Decode → motion gate → INT8 CNN on video and log-mel CNN on audio → k-of-n debounce → video×audio fusion rules → JSON events → store-and-forward uplink → ingest server. Raw media stays on the node, apart from on-demand evidence snapshots.</p>
+  <div class="arch"><img src="calculator/architecture.svg" alt="edge to server architecture"></div>
+  <div class="grid2" style="margin-top:28px">
+    <figure><img src="figures/demo_timeline.png" alt="95 s demo timeline" loading="lazy"><figcaption>The scripted 95-second demo: 4 fused situations, recall 100.0%, and every fallback triggered. 11.1 kB uplinked in place of 153.5 MB raw.</figcaption></figure>
+    <figure><img src="demo_mosaic.gif" alt="demo mosaic" loading="lazy"><figcaption>The 4-zone mosaic from the Python edge node (<code>python -m jetson_sim demo</code>).</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="reliability" class="alt"><div class="wrap">
+  <h2>Failure modes &amp; fallbacks, all tested</h2>
+  <p class="sub">The capability matrix and fallbacks are covered in full in the <a href="report.pdf">report</a>. Each row below is exercised by a test in <code>tests/</code> and fires in the scripted demo.</p>
+  <table>
+    <tr><th>Failure</th><th>Detection</th><th>Fallback</th><th>In the demo</th></tr>
+    <tr><td>INT8 accuracy drift</td><td>FP32 shadow agreement &lt; 85% over a sliding window</td><td>Precision ladder INT8 → FP16 → FP32, plus a health event</td><td>escalated in ≈3 s</td></tr>
+    <tr><td>Overload / thermal</td><td>p95 latency &gt; budget, SoC ≥ 85 / 95 °C</td><td>L1 halves analytics fps, L2 sheds low-priority streams, with hysteresis</td><td>L0→L1→L2→L1→L0</td></tr>
+    <tr><td>Camera blind / frozen / saturated</td><td>frame statistics</td><td>the zone switches to audio-only and its events are flagged <code>degraded</code></td><td>bearing fault still caught</td></tr>
+    <tr><td>Microphone dead / clipping</td><td>RMS, clipping ratio</td><td>the zone switches to video-only</td><td>unit-tested</td></tr>
+    <tr><td>WAN outage</td><td>send failure</td><td>bounded store-and-forward, in-order replay, severity-aware eviction</td><td>5 events buffered and replayed</td></tr>
+    <tr><td>Single-frame false positives</td><td>–</td><td>k-of-n debouncing, cross-modal corroboration, cooldown</td><td>precision 86.7% outside the injected drift</td></tr>
+  </table>
+</div></section>
+
+<section id="reproduce"><div class="wrap">
+  <h2>Reproduce everything in about 5 minutes</h2>
+  <div class="grid2">
+    <div>
+      <pre class="cmd">git clone https://github.com/gauravrai1704/Jetson_sim.git && cd Jetson_sim
+pip install -r requirements.txt
+python -m jetson_sim all      # train → quantize → bench → demo → figures
+python -m pytest -q           # 48 verification tests
+python -m jetson_sim serve    # dashboard + event ingest on :8080
+make real                     # real public datasets track (~1 h, ~4 GB download)</pre>
+      <pre class="cmd"># on a real Jetson (JetPack 6, TensorRT 10)
+bash scripts/jetson/run_trt.sh   # trtexec FP32/FP16/INT8 + DLA
+python scripts/jetson/calibrate_from_trt.py  # refit sizing efficiency</pre>
+    </div>
+    <ol class="steps">
+      <li><b>No dataset downloads, no GPU, no PyTorch.</b> Industrial video and audio are generated procedurally with fixed seeds, so there is no personal or confidential data.</li>
+      <li><b>One source of truth for assumptions.</b> Every TOPS figure, bitrate and price lives in <code>assumptions.json</code> with a citation, and the calculator lets you override any of them.</li>
+      <li><b>The same ONNX graphs run everywhere:</b> CPU ONNX Runtime (the benchmark), ONNX Runtime Web (this page) and TensorRT on Jetson.</li>
+      <li><b>Honest limits.</b> Host-CPU INT8 speed-ups do not stand in for TensorRT tensor cores, and Jetson throughput is a cited model with a calibration script, not a measurement. The synthetic data proves the pipeline, not field accuracy.</li>
+    </ol>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Gaurav Rai · GIZ AI Innovation Challenge 2027, Challenge V · synthetic data only · <a href="https://github.com/gauravrai1704/Jetson_sim">github.com/gauravrai1704/Jetson_sim</a> · built 2026-12-19</div></footer>
+<script src="edge-sim.js"></script>
+<script src="live.js"></script>
+</body>
+</html>

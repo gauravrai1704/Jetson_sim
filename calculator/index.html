@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jetson Quantized Stream Profiler &amp; Bandwidth Sim</title>
+<style>
+  :root {
+    --page: #f6f7f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --line: #dfe3e8;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894;
+    --good: #0aac23; --warn: #fbb315; --serious: #f18a59; --crit: #dc3c3d; --good-ink: #006c10;
+    --accent: #0f4a96; --radius: 12px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-size: 14px; line-height: 1.45; }
+  header { background: linear-gradient(120deg, #0e3d7e, #1b64be 60%, #257de0); color: #fff; padding: 18px 28px 0; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+  header p { margin: 2px 0 12px; opacity: .85; font-size: 13px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button { background: transparent; border: 0; color: #dbe9fb; padding: 9px 14px; font: inherit; font-weight: 600;
+    border-radius: 8px 8px 0 0; cursor: pointer; }
+  nav button[aria-selected="true"] { background: var(--page); color: var(--accent); }
+  nav button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+  main { padding: 22px 28px 40px; max-width: 1320px; margin: 0 auto; }
+  section[role=tabpanel] { display: none; } section.active { display: block; }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: 340px 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 980px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; } .card h3 { font-size: 13px; margin: 14px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .5px; }
+  .muted { color: var(--ink-2); } .small { font-size: 12px; }
+  label.f { display: grid; grid-template-columns: 1fr 170px; align-items: center; gap: 8px; margin: 7px 0; font-size: 13px; }
+  label.f output { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+  input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--s1); margin: 0; }
+  select, input[type=number] { font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; width: 100%; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; background: #fff; padding: 6px 4px; font: inherit; cursor: pointer; color: var(--ink-2); }
+  .seg button[aria-pressed="true"] { background: var(--s1); color: #fff; font-weight: 600; }
+  .hero { display: flex; flex-direction: column; gap: 2px; }
+  .hero .v { font-size: 30px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .hero .l { font-size: 12px; color: var(--ink-2); }
+  .hero .d { font-size: 12px; color: var(--good-ink); font-weight: 600; }
+  .tier { position: relative; }
+  .tier.rec { outline: 2px solid var(--s1); }
+  .tier .badge-rec { position: absolute; top: -10px; right: 12px; background: var(--s1); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; padding: 3px 9px; border-radius: 12px; }
+  .status.fits { background: #e3f6e6; color: var(--good-ink); } .status.tight { background: #fff3d6; color: #7a5200; } .status.exceeds { background: #fde4e4; color: #a01f20; }
+  .meter { margin: 8px 0; } .meter .row { display: flex; justify-content: space-between; font-size: 12px; }
+  .meter .track { position: relative; height: 10px; background: #eef1f4; border-radius: 5px; margin-top: 3px; }
+  .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--s1); }
+  .meter .fill.over { background: var(--crit); } .meter .fill.near { background: var(--warn); }
+  .meter .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--grid); } th { color: var(--ink-2); font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; }
+  .chart { position: relative; } .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .tip { position: absolute; pointer-events: none; background: #191919; color: #fff; font-size: 12px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity .08s; z-index: 3; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); margin: 2px 0 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  details { margin-top: 8px; } summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 12.5px; }
+  .kv b { font-variant-numeric: tabular-nums; }
+  a { color: #1757ac; }
+  .feed { max-height: 460px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .feed div { padding: 5px 8px; border-bottom: 1px solid var(--grid); display: grid; grid-template-columns: 74px 86px 110px 64px 1fr 60px; gap: 8px; }
+  .sev { font-weight: 700; } .sev.critical { color: #fff; background: var(--crit); border-radius: 4px; padding: 0 4px; }
+  .sev.high { color: #a01f20; } .sev.medium { color: #7a5200; } .sev.low { color: #1757ac; } .sev.info { color: var(--ink-2); }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #eef1f4; font-size: 11.5px; margin: 2px; }
+  .note { background: #eef5fd; border-left: 3px solid var(--s1); padding: 8px 12px; border-radius: 6px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jetson Quantized Stream Profiler &amp; Bandwidth Sim</h1>
+  <p>Edge AI situation analysis · FP32 vs INT8 multi-stream pre-analysis · Orin Nano / NX / AGX sizing · raw-stream vs edge-event economics</p>
+  <nav role="tablist">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="sizing">Jetson sizing</button>
+    <button role="tab" data-tab="bandwidth">Bandwidth &amp; cost</button>
+    <button role="tab" data-tab="bench">Benchmark results</button>
+    <button role="tab" data-tab="live">Live edge feed</button>
+    <button role="tab" data-tab="sources">Assumptions &amp; sources</button>
+  </nav>
+</header>
+<main>
+<!-- ============================================================ OVERVIEW -->
+<section role="tabpanel" id="overview" class="active">
+  <div class="grid g4" id="heroes"></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card">
+      <h2>What this is</h2>
+      <p class="small">A reproducible harness that measures FP32 vs INT8 ONNX pre-analysis of synthetic industrial video and audio streams,
+        then projects the workload onto three NVIDIA Jetson Orin tiers and estimates the network and cost saving of sending
+        <b>edge-filtered JSON events</b> instead of raw streams to a central AI server.</p>
+      <p class="small muted">Measured numbers come from <code>results/latest.json</code> on the host CPU shown below. Jetson numbers are
+        <b>modelled projections</b> from cited datasheet figures and editable efficiency assumptions. Calibrate them on a real device with <code>scripts/jetson/run_trt.sh</code>.</p>
+      <div class="kv small" id="hostkv"></div>
+    </div>
+    <div class="card"><h2>Edge → server architecture</h2><img src="architecture.svg" alt="Architecture diagram" style="width:100%"></div>
+  </div>
+</section>
+<!-- ============================================================ SIZING -->
+<section role="tabpanel" id="sizing">
+  <div class="grid g2">
+    <div class="card" id="sz-inputs">
+      <h2>Workload</h2>
+      <label class="f">Model preset <select id="model"></select></label>
+      <p class="small muted" style="margin:0 0 4px">Video model: pick the network that will run per frame. Our pre-analysis CNN is measured; YOLO/ResNet figures are published FLOPs.</p>
+      <label class="f">Video streams <output id="o-vs"></output><input type="range" id="vs" min="1" max="48" value="8"></label>
+      <label class="f">Audio streams <output id="o-as"></output><input type="range" id="as" min="0" max="48" value="8"></label>
+      <label class="f">Resolution <select id="res"><option>720p</option><option selected>1080p</option><option>1440p</option><option>2160p</option></select></label>
+      <label class="f">Camera fps <output id="o-fps"></output><input type="range" id="fps" min="5" max="60" step="5" value="15"></label>
+      <label class="f">Analytics fps <output id="o-afps"></output><input type="range" id="afps" min="1" max="60" value="15"></label>
+      <h3>Precision</h3>
+      <div class="seg" id="prec"><button data-v="fp32">FP32</button><button data-v="fp16">FP16</button><button data-v="int8" aria-pressed="true">INT8</button></div>
+      <label class="f" style="margin-top:10px"><span>JetPack 6.2 "Super" clocks</span><input type="checkbox" id="super" checked style="justify-self:end"></label>
+      <details><summary>Advanced: efficiency &amp; prices</summary>
+        <label class="f">Realised efficiency (of peak) <input type="number" id="eff" step="0.05" min="0.05" max="1"></label>
+        <label class="f">Headroom target <input type="number" id="hr" step="0.05" min="0.3" max="1"></label>
+        <div id="prices"></div>
+      </details>
+    </div>
+    <div>
+      <div class="grid g3" id="tiers"></div>
+      <div class="card" style="margin-top:16px">
+        <h2>Streams each tier sustains at ≤ headroom (this workload)</h2>
+        <div class="legend" id="cap-legend"></div>
+        <div class="chart" id="cap-chart"></div>
+        <p class="small muted">Utilisation = max(compute, memory, NVDEC decode). Compute = streams × analytics-fps × GFLOP ÷ (dense peak × efficiency).
+          Datasheet TOPS are INT8 <i>sparse</i>; dense = ½, FP16 = ¼, FP32 uses CUDA cores only (cores × 2 × clock).</p>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- ============================================================ BANDWIDTH -->
+<section role="tabpanel" id="bandwidth">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Uplink &amp; cost scenario</h2>
+      <p class="small muted">Uses the workload from <i>Jetson sizing</i> (streams, resolution) plus:</p>
+      <label class="f">Link <select id="link"></select></label>
+      <label class="f">Video codec <select id="codec"><option value="h264">H.264</option><option value="h265" selected>H.265</option></select></label>
+      <label class="f">Audio codec <select id="acodec"><option value="opus" selected>Opus 32 kbit/s</option><option value="pcm">PCM 16 kHz</option></select></label>
+      <label class="f">Events / hour / stream <output id="o-eph"></output><input type="range" id="eph" min="0" max="120" value="6"></label>
+      <label class="f">Events with snapshot <output id="o-snap"></output><input type="range" id="snap" min="0" max="1" step="0.05" value="0.2"></label>
+      <label class="f">Operating hours / day <output id="o-hpd"></output><input type="range" id="hpd" min="8" max="24" value="24"></label>
+      <div class="note small" style="margin-top:10px">Bytes per event (<b id="bpe"></b> B) is measured from this repo's JSON schema; heartbeats every 10 s; +15 % MQTT/TLS framing.</div>
+    </div>
+    <div>
+      <div class="grid g4" id="bw-heroes"></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:16px">
+        <div class="card"><h2>Monthly cost by component (EUR)</h2><div class="legend" id="cost-legend"></div><div class="chart" id="cost-chart"></div>
+          <details><summary>Table view</summary><div id="cost-table"></div></details></div>
+        <div class="card"><h2>Cumulative cost, 36 months (EUR)</h2><div class="legend" id="tco-legend"></div><div class="chart" id="tco-chart"></div>
+          <p class="small muted" id="tco-note"></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+<!-- ============================================================ BENCH -->
+<section role="tabpanel" id="bench">
+  <div class="grid g4" id="bench-heroes"></div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><h2>Aggregate throughput (frames/s)</h2><div class="legend" id="fps-legend"></div><div class="chart" id="fps-chart"></div></div>
+    <div class="card"><h2>p95 tick latency (ms)</h2><div class="legend" id="lat-legend"></div><div class="chart" id="lat-chart"></div><p class="small muted">Dashed line = 66.7 ms real-time budget at 15 fps.</p></div>
+    <div class="card"><h2>Accuracy, clean vs stressed sensors</h2><div class="legend" id="acc-legend"></div><div class="chart" id="acc-chart"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>All runs</h2><div id="runs-table" style="overflow:auto"></div>
+    <p class="small muted" id="bench-meta"></p></div>
+</section>
+<!-- ============================================================ LIVE -->
+<section role="tabpanel" id="live">
+  <div class="grid g4" id="live-heroes"></div>
+  <div class="grid" style="grid-template-columns:2fr 1fr;margin-top:16px">
+    <div class="card"><h2>Event stream at the central server</h2><div class="feed" id="feed"><div class="muted">Waiting for the edge node… run <code>python -m jetson_sim demo</code>.</div></div></div>
+    <div class="card"><h2>Situations by type</h2><div id="bytype"></div><h3>Edge node</h3><div class="kv small" id="node"></div></div>
+  </div>
+  <p class="small muted" id="live-status"></p>
+</section>
+<!-- ============================================================ SOURCES -->
+<section role="tabpanel" id="sources">
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div class="card"><h2>Jetson tiers (datasheet figures)</h2><div id="tier-table"></div></div>
+    <div class="card"><h2>Modelling assumptions</h2><div id="assump-table"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Sources</h2><ol id="src-list" class="small"></ol>
+    <p class="small muted">Prices and link costs are indicative and editable in the UI or in <code>jetson_sim/assumptions.json</code> (single source of truth for the Python CLI and this page).</p></div>
+</section>
+</main>
+<script src="data.js"></script>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
