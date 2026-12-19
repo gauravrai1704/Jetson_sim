@@ -25,6 +25,41 @@ def test_auroc_and_pauc_match_brute_force():
     assert 0.0 <= C.pauc(y, s) <= C.auroc(y, s) + 0.2
 
 
+def test_pauc_is_the_official_dcase_definition():
+    """The DCASE 2020 baseline calls sklearn.metrics.roc_auc_score(y, s, max_fpr=0.1); our pAUC must equal it exactly."""
+    metrics = pytest.importorskip("sklearn.metrics")
+    rng = np.random.default_rng(1)
+    for i in range(60):
+        n = int(rng.integers(20, 300))
+        y = rng.random(n) < rng.uniform(0.1, 0.6)
+        if y.all() or not y.any():
+            continue
+        s = rng.normal(size=n) + y * rng.uniform(0, 2)
+        if i % 3 == 0:
+            s = np.round(s, 1)
+        assert abs(C.pauc(y, s) - metrics.roc_auc_score(y, s, max_fpr=0.1)) < 1e-9
+
+
+def test_gauss_detector_catches_steady_and_transient_faults():
+    """Per-machine Gaussian: a shifted spectrum (worn bearing) and a short click (valve) both score above normal clips."""
+    rng = np.random.default_rng(0)
+    base = rng.normal(0, 1, 32)
+
+    def clips(n, kind=None):
+        L = base + rng.normal(0, 0.5, (n, 120, 32))
+        if kind == "shift":
+            L[:, :, 20:26] += 0.6
+        if kind == "click":
+            L[:, 60:62, :] += 4.0
+        return L
+    det = dcase.GaussDetector(clips(120))
+    normal = det.score(clips(40))
+    for kind in ("shift", "click"):
+        bad = det.score(clips(40, kind))
+        y = np.r_[np.zeros(40, bool), np.ones(40, bool)]
+        assert C.auroc(y, np.r_[normal, bad]) > 0.95, kind
+
+
 def test_tap_exposes_intermediate_and_prunes(tmp_path):
     w1, w2 = np.ones((4, 3), np.float32), np.ones((3, 2), np.float32)
     g = helper.make_graph([helper.make_node("MatMul", ["x", "w1"], ["h"]), helper.make_node("Relu", ["h"], ["r"]),
@@ -106,6 +141,16 @@ def test_real_results_int8_within_budget():
         r = _res(name)
         assert f32(r) - i8(r) <= 0.02, name
         assert i8(r) > (0.6 if name == "esc50" else 0.85), name  # ESC-50 is 50-way (chance 2%)
+
+
+def test_real_results_beat_published_baselines():
+    """Committed results: the edge detectors beat the official DCASE 2020 baseline and human listeners on ESC-50."""
+    g = _res("dcase_gauss")
+    assert g["mean_auc_confirm"] > g["mean_auc_baseline"] and g["types_beating_baseline_auc_confirm"] == 6
+    assert g["mean_pauc_confirm"] > g["mean_pauc_baseline"]
+    e = _res("esc50")
+    assert e["int8"]["acc"] > e["human_accuracy_reference"] > e["piczak_cnn_baseline"]
+    assert set(e["silence_gap_chosen_per_fold"].values()) <= set(esc50.GAPS)
 
 
 def test_real_results_machine_sound_and_motion_gate():

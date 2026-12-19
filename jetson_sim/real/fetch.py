@@ -92,12 +92,29 @@ def fetch_dcase(n_train=600, n_test=400, seed=0):
     _pull(SOURCES["dcase"], pick, "dcase", workers=4)
 
 
+def fetch_dcase_confirm(n_test=400, seed=1):
+    """A second, disjoint stratified test sample per machine type (never used for any design choice): confirmation set."""
+    used = set(json.load(open(os.path.join(DATA, "dcase", "MANIFEST.json")))["files"])
+    files = [f for f in _listing(SOURCES["dcase"]) if f.endswith(".wav") and "/test/" in f and f not in used]
+    rng, pick = random.Random(seed), []
+    for t in DCASE_TYPES:
+        groups = {}
+        for f in sorted(f for f in files if f.startswith(t + "/test/")):
+            name = f.split("/")[-1]
+            groups.setdefault((name.split("_")[0], name.split("_")[2]), []).append(f)
+        per = max(1, n_test // len(groups))
+        for g in sorted(groups):
+            pick += rng.sample(groups[g], min(per, len(groups[g])))
+    _pull(SOURCES["dcase"], pick, "dcase_confirm", workers=4)
+
+
 def fetch_mvtec(cats=MVTEC_CATS, n_train=200):
+    """n_train defect-free training images (None: all; more did not help, see docs/DATASETS.md) + the full test set."""
     files = [f for f in _listing(SOURCES["mvtec"]) if f.endswith(".png")]
     rng, pick = random.Random(0), []
     for c in cats:
         tr = sorted(f for f in files if f.startswith(f"images/train/{c}/good/"))
-        pick += rng.sample(tr, min(n_train, len(tr)))
+        pick += tr if n_train is None else rng.sample(tr, min(n_train, len(tr)))
         pick += sorted(f for f in files if f.startswith(f"images/test/{c}/"))
     _pull(SOURCES["mvtec"], pick, "mvtec")
 
@@ -125,6 +142,7 @@ def main(argv):
         "dfire": lambda: fetch_parquets("dfire", "data/test-", "data/train-"),
         "mvtec": fetch_mvtec,
         "dcase": fetch_dcase,
+        "dcase_confirm": fetch_dcase_confirm,
     }
     for k, fn in jobs.items():
         if "all" in what or k in what:

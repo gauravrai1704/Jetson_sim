@@ -182,13 +182,19 @@ def auroc(y, s):
 
 
 def pauc(y, s, max_fpr=0.1):
-    """Partial AUC over FPR in [0, max_fpr], normalised to [0, 1] (DCASE 2020 Task 2 definition, no McClish correction)."""
+    """Partial AUC over FPR in [0, max_fpr] with McClish standardisation (0.5 = chance, 1 = perfect), i.e.
+    sklearn.metrics.roc_auc_score(y, s, max_fpr=0.1) as called by the official DCASE 2020 Task 2 baseline."""
     y, s = np.asarray(y).astype(bool), np.asarray(s, np.float64)
-    neg = np.sort(s[~y])[::-1]
-    k = max(1, int(np.floor(max_fpr * len(neg))))
-    thr = neg[:k]  # top-k negatives
-    pos = s[y]
-    return float(np.mean([(pos > t).mean() + 0.5 * (pos == t).mean() for t in thr]))
+    neg, pos = s[~y], s[y]
+    thr = np.unique(np.concatenate([neg, pos]))[::-1]
+    tpr = np.concatenate([[0.0], [(pos >= t).mean() for t in thr]])
+    fpr = np.concatenate([[0.0], [(neg >= t).mean() for t in thr]])
+    stop = np.searchsorted(fpr, max_fpr, side="right")
+    x = np.append(fpr[:stop], max_fpr)
+    yv = np.append(tpr[:stop], np.interp(max_fpr, fpr[stop - 1:stop + 1], tpr[stop - 1:stop + 1]))
+    area = float(np.sum(np.diff(x) * (yv[1:] + yv[:-1]) / 2))
+    lo, hi = 0.5 * max_fpr ** 2, max_fpr
+    return 0.5 * (1 + (area - lo) / (hi - lo))
 
 
 def train_linear(X, y, n_cls, l2=1e-3, epochs=300, lr=0.05, seed=0):
@@ -237,3 +243,30 @@ def load_image(data, size=224, resize=256, crop=True):
     l, t = (w - size) // 2, (h - size) // 2
     x = np.asarray(im.crop((l, t, l + size, t + size)), np.float32).transpose(2, 0, 1) / 255.0
     return (x - IMAGENET_MEAN) / IMAGENET_STD
+
+
+def flop_share(path, nodes, x):
+    """Share of Conv/Gemm/MatMul multiply-accumulates (at the input shape of x) carried by the named nodes."""
+    import onnx
+    from onnx import shape_inference
+    m = onnx.load(path)
+    inp = m.graph.input[0]
+    for d, n in zip(inp.type.tensor_type.shape.dim, x.shape):
+        d.ClearField("dim_param")
+        d.dim_value = int(n)
+    m = shape_inference.infer_shapes(m)
+    shp = {v.name: [d.dim_value for d in v.type.tensor_type.shape.dim] for v in list(m.graph.value_info) + list(m.graph.output) + list(m.graph.input)}
+    shp.update({t.name: list(t.dims) for t in m.graph.initializer})
+    tot, part = 0, 0
+    for nd in m.graph.node:
+        if nd.op_type == "Conv":
+            w, out = shp.get(nd.input[1]), shp.get(nd.output[0])
+            f = int(np.prod(out)) * int(np.prod(w[1:])) if w and out else 0
+        elif nd.op_type in ("Gemm", "MatMul"):
+            a, out = shp.get(nd.input[0]), shp.get(nd.output[0])
+            f = int(np.prod(out)) * int(a[-1]) if a and out else 0
+        else:
+            continue
+        tot += f
+        part += f if nd.name in nodes else 0
+    return part / max(tot, 1)

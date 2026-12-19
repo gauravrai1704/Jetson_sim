@@ -63,25 +63,42 @@ The synthetic benchmark proves the pipeline. The **real-data track** checks the 
 The recipe is a pretrained or compact model, static INT8 QDQ, and a calibration and mixed-precision choice made **without test labels**.
 The datasets are downloaded on demand into `data/` and never redistributed. Sources, licences and citations are in [`docs/DATASETS.md`](docs/DATASETS.md); results are in `results/real/`.
 
+**Two published baselines beaten, with edge-sized compute:**
+
+- **Machine faults from sound (MIMII + ToyADMOS, DCASE 2020 Task 2).** Mean AUC is **0.821** against **0.735** for the official baseline, and higher on **all 6 machine types**. pAUC is 0.655 vs 0.597.
+  - The method uses no neural network: per machine ID, a Gaussian over clip-level log-mel statistics. It scores a 10-s clip in ≈0.5 ms after the log-mel.
+  - No anomaly labels are used, and nothing is tuned per machine type.
+  - The numbers come from a **second, disjoint test sample** that was never used for any design choice. On the development sample the result is 0.834.
+  - Per type (ours vs official): fan 0.704 vs 0.658 · pump 0.801 vs 0.729 · slider 0.883 vs 0.848 · valve 0.917 vs 0.663 · ToyCar 0.868 vs 0.788 · ToyConveyor 0.752 vs 0.725.
+- **Environmental sound events (ESC-50).** YAMNet at **INT8** reaches **85.2%** accuracy, above **human listeners (81.3%)** and the dataset's CNN baseline (64.5%).
+  - Most clips are padded with digital silence. Dropping those patches and classifying patch embeddings lifted accuracy from 68% to 86%.
+  - The silence threshold is chosen by nested cross-validation, never on the test fold.
+
 ![real data](docs/figures/real_data.png)
 
 | Dataset (real) | Task | Metric | FP32 | INT8 | Δ | Reference |
 |---|---|---|---|---|---|---|
-| **MIMII + ToyADMOS** (DCASE 2020 T2), 6 machine types | unsupervised machine-fault detection from sound | mean AUC | 0.703 | 0.702 | −0.1 | 0.735 official baseline (trained on ~5× more clips) |
-| **MVTec AD** (MVTec, Munich), 8 categories | unsupervised visual defect detection | image AUROC | 0.961 | 0.948 | −1.3 | 0.991 PatchCore WRN-50 |
+| **MIMII + ToyADMOS** (DCASE 2020 T2), 6 machine types | machine faults: per-machine Gaussian, no NN (unseen confirmation clips) | mean AUC | **0.821** | no NN | – | 0.735 official baseline ✓ beaten |
+| ″ | machine faults: official autoencoder re-implemented (INT8 study, 1/5 of the training data) | mean AUC | 0.703 | 0.702 | −0.1 | 0.735 official baseline |
+| **MVTec AD** (MVTec, Munich), 8 categories | unsupervised visual defect detection | image AUROC | 0.961 | 0.948 | −1.3 | 0.991 PatchCore WRN-50 (6× the parameters) |
 | **D-Fire**, 4,306 official test images | fire / smoke alarm | AUROC | 0.909 | 0.907 | −0.2 | fire alone: 0.964 / 0.963 |
 | **Industrial static cameras**, 5 factory cameras | person in zone, leave-one-camera-out | AUROC | 0.983 | 0.983 | 0.0 | 31 of 33 person episodes caught |
-| **ESC-50**, 2,000 clips | 50-class sound events (YAMNet probe) | accuracy | 0.679 | 0.674 | −0.6 | 0.813 human listeners |
+| **ESC-50**, 2,000 clips | 50-class sound events (YAMNet probe, 5-fold CV) | accuracy | **0.859** | **0.852** | −0.7 | 0.813 human listeners ✓ beaten |
 
 What the real data showed. These are findings, not just scores:
 
 - **The motion gate holds on real footage.** On real factory CCTV it skips **43%** of frames, and **94%** of frames with a moving person or wheelbarrow still reach the CNN (AUROC 0.988, leave-one-camera-out).
-- **Plain INT8 can collapse, and the label-free rule catches it.** YAMNet (a MobileNet-v1 depthwise net) dropped to 0.57 cosine similarity with FP32, and ESC-50 accuracy fell from 68% to 5%. The cause is three deep layers with 20–120× channel-range imbalance. The same per-layer sensitivity rule that kept `conv0` in FP32 in the synthetic model kept 8 of 28 layers (33% of FLOPs) in FP32 and brought accuracy back to within 0.6 pts of FP32.
+- **Plain INT8 can collapse, and the label-free rule catches it.** Under plain INT8, YAMNet (a MobileNet-v1 depthwise net) fell to 0.57 cosine similarity with FP32, and ESC-50 accuracy fell to **2.6%**, chance level.
+  - The cause is three deep layers with 20–120× channel-range imbalance.
+  - The same per-layer sensitivity rule that kept `conv0` in FP32 in the synthetic model kept 8 of 28 layers (33% of FLOPs) in FP32. That brought INT8 to **85.2%**, within 0.7 pts of FP32.
 - **ResNet-18 INT8 runs about 2× faster on CPU** (D-Fire: 6.3 → 3.1 ms per frame, MVTec: 4.3 → 2.3 ms) and is 4× smaller (11.1 → 2.8 MB).
 - **Where INT8 still costs:** small-detail inspection (MVTec *screw*: 0.899 → 0.823). That category is the one to ship in FP16 through the precision ladder.
-- **Two bugs found and fixed through real data, both kept as regression tests.**
+  - MVTec is the one published reference we do not beat. PatchCore uses a WideResNet-50 (69 M parameters) against our ResNet-18 (11.7 M).
+  - Using all training images instead of 200 did not help (cable +0.7 pts, capsule −1.4 pts).
+- **Three bugs found and fixed through real data, all kept as regression tests.**
   - An 8-unit ReLU bottleneck in the DCASE autoencoder died during training; it is now linear.
   - Border patches of periodic textures dominated PatchCore's score (grid AUROC 0.50). Per-position normalisation, learned from held-out *normal* images only, raised it to 0.91.
+  - Our DCASE pAUC was not on the official scale. It now equals scikit-learn's `roc_auc_score(max_fpr=0.1)` exactly, which is what the official baseline calls.
 
 ## Quick start
 
@@ -91,7 +108,7 @@ python -m jetson_sim build          # synth data -> models/*.onnx (FP32 + INT8),
 python -m jetson_sim bench          # FP32 vs INT8, 1..32 streams -> results/latest.json (~2 min)
 python -m jetson_sim demo           # live edge->server demo; open http://127.0.0.1:8765/#live
 python -m jetson_sim serve          # calculator UI at http://127.0.0.1:8765/
-python -m pytest -q                 # 45 verification tests
+python -m pytest -q                 # 48 verification tests
 ```
 
 The models and results are committed, so `demo`, `serve` and `pytest` work straight after cloning. `make real` re-runs the real-data track (about 4 GB of downloads, about 1 h on 4 CPU cores).
@@ -110,7 +127,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | Runnable benchmark harness: FPS, latency, RAM, accuracy delta | `jetson_sim/bench.py`, `python -m jetson_sim bench`, `results/` |
 | Interactive Jetson sizing + bandwidth/cost calculator, 3 tiers, cited assumptions | `web/index.html` (+ `web/calc.js`), `jetson_sim/calculator.py`, `jetson_sim/assumptions.json` |
 | Edge-to-server sensor-fusion architecture diagram | `web/architecture.svg`, `docs/ARCHITECTURE.md` |
-| ≥ 10 verification tests | `tests/`: 45 tests, mapped in `docs/VERIFICATION.md` |
+| ≥ 10 verification tests | `tests/`: 48 tests, mapped in `docs/VERIFICATION.md` |
 | 3–4-page technical report (capability matrix, failure fallbacks) | `report/report.pdf` |
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
@@ -143,6 +160,11 @@ mics ────► 1 s log-mel (0.5 s hop) ───────────�
 - Host numbers are **measured on a CPU**. Jetson numbers are **modelled projections**: datasheet TOPS × an editable efficiency factor.
   `scripts/jetson/run_trt.sh` + `calibrate_from_trt.py` replace the assumed efficiency with a measured one on real hardware.
 - The core benchmark is synthetic by design (the brief asks for synthetic or anonymised data). The real-data track adds evidence on public recordings, but it is still not the customer's own site. The DCASE subset uses about a fifth of the official training clips, and real-data latencies are batch-1 on a shared 4-core CPU.
+- "Beaten" means the **official baseline** and **human listeners**, not the state of the art.
+  - Top DCASE 2020 Task 2 systems reach higher AUC with large neural ensembles.
+  - AudioSet-pretrained transformers exceed 95% on ESC-50.
+  - The point is that edge-sized compute (no neural network for machine sound; a 3.7 M-parameter MobileNet at INT8 for audio events) clears the published bar.
+- Our DCASE detectors train on about a fifth of the training clips the official baseline used.
 - Prices and link costs are indicative, every one is sourced in `assumptions.json`, and all of them can be edited in the UI.
 
 ---

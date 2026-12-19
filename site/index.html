@@ -23,7 +23,7 @@
 <header class="hero"><div class="wrap">
   <div class="eyebrow">GIZ AI Innovation Challenge 2027 · Ch V · Edge AI for situation analysis</div>
   <h1>Analyse on the Jetson.<br>Send <em>events</em>, not video.</h1>
-  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop. The same INT8 recipe is then <b>validated on {{real_n}} real public datasets</b>: MIMII/ToyADMOS machine sounds, MVTec AD defects, D-Fire, real factory CCTV and ESC-50.</p>
+  <p class="lead">A reproducible INT8 vs FP32 benchmark for multi-stream video and audio pre-analysis on synthetic industrial footage. It also includes a cited Jetson Orin Nano / NX / AGX sizing model, a bandwidth and cost simulator, and a sensor-fusion edge node with tested failure fallbacks. All of it is open and runs on a laptop. The same INT8 recipe is then <b>validated on {{real_n}} real public datasets</b>: MIMII/ToyADMOS machine sounds, MVTec AD defects, D-Fire, real factory CCTV and ESC-50. On these it <b>beats the official DCASE 2020 machine-fault baseline</b> ({{dg_auc}} vs {{dcase_base}} AUC) and <b>human listeners on ESC-50</b> ({{esc_int8}} at INT8).</p>
   <div class="cta">
     <a class="btn pri" href="#live">▶ Run the live edge node in your browser</a>
     <a class="btn" href="calculator/">Jetson sizing &amp; cost calculator</a>
@@ -98,20 +98,20 @@
 </div></section>
 
 <section id="realdata"><div class="wrap">
-  <h2>Does it hold on real data? {{real_n}} public datasets</h2>
+  <h2>Does it hold on real data? {{real_n}} public datasets, {{n_beat}} published baselines beaten</h2>
   <p class="sub">Synthetic clips prove the pipeline. Real recordings test the claims. The same recipe is applied to each dataset: a pretrained or compact model, static INT8 with a label-free choice of calibration, batch-1 latency and events instead of streams. No dataset file is redistributed; <code>python -m jetson_sim real</code> downloads them and regenerates every number below (<a href="{{repo}}/blob/main/docs/DATASETS.md">sources &amp; licences</a>).</p>
   <div class="kpis" style="margin:0 0 26px">
+    <div class="kpi"><div class="v">{{dg_auc}}</div><div class="l">machine-fault AUC on unseen MIMII/ToyADMOS clips, against {{dcase_base}} for the official DCASE 2020 baseline: better on {{dg_types}}/6 machine types, with no neural network ({{dg_ms}} ms per 10-s clip)</div></div>
+    <div class="kpi"><div class="v">{{esc_int8}}</div><div class="l">ESC-50 accuracy at INT8 (50 sound classes), above human listeners ({{esc_human}}). Plain INT8 broke this network ({{esc_plain}}); per-layer mixed precision fixed it</div></div>
     <div class="kpi"><div class="v">{{gate_skip}}</div><div class="l">of real factory-CCTV frames skipped by the motion gate, while {{gate_recall}} of frames with a moving person or wheelbarrow still reach the CNN (AUROC {{gate_auroc}})</div></div>
-    <div class="kpi"><div class="v">≤ {{real_max_drop}} <small>pts</small></div><div class="l">largest INT8 loss across all five real-data tasks</div></div>
-    <div class="kpi"><div class="v">{{mvtec_int8}}</div><div class="l">INT8 image AUROC on MVTec AD defects (MVTec, Munich), with no defect images used in training</div></div>
-    <div class="kpi"><div class="v">{{person_int8}}</div><div class="l">INT8 AUROC for a person in the zone on real factory cameras, tested on a camera never seen in training</div></div>
+    <div class="kpi"><div class="v">≤ {{real_max_drop}} <small>pts</small></div><div class="l">largest INT8 loss on any real task. Defects (MVTec AD) {{mvtec_int8}}, person-in-zone {{person_int8}} AUROC at INT8</div></div>
   </div>
   <figure><img src="figures/real_data.png" alt="FP32 vs INT8 on real datasets" style="background:#fff" loading="lazy"><figcaption>FP32 vs INT8 on every real dataset. Dashed lines mark the published reference where one exists.</figcaption></figure>
   <table style="margin-top:22px">
     <tr><th>Dataset</th><th>Task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th class="n">Reference</th></tr>
     {{real_rows}}
   </table>
-  <p class="note" style="margin-top:14px">Machine sound: our numpy re-implementation of the official DCASE 2020 autoencoder baseline reaches mean AUC {{dcase_fp32}} FP32 and {{dcase_int8}} INT8, against {{dcase_base}} for the official baseline. We train on 600 clips per machine type, about a fifth of the official training set. For this detector the anomaly score <i>is</i> the reconstruction residual, so the INT8 variant is chosen by a label-free rule (rank agreement with FP32 on normal clips), and the reconstruction head stays FP32.</p>
+  <p class="note" style="margin-top:14px">Machine sound, two detectors. <b>Edge detector</b>: per machine ID, a Gaussian over clip-level log-mel statistics (mean, spread, peak), with two variants z-scored on normal training clips and fused. It needs no neural network and no anomaly labels, nothing is tuned per machine type, and its {{dg_auc}} AUC is measured on a second, disjoint test sample that was never used for any choice. <b>INT8 study</b>: our numpy re-implementation of the official autoencoder baseline reaches {{dcase_fp32}} FP32 and {{dcase_int8}} INT8 on 600 training clips per type, about a fifth of the official set. ESC-50: near-silent padding is dropped and a linear probe classifies YAMNet patch embeddings; the silence threshold is chosen by nested cross-validation, never on the test fold.</p>
 </div></section>
 
 <section id="quant" class="alt"><div class="wrap">

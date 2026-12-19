@@ -81,20 +81,27 @@ def real_values():
     base = "results/real"
     if not os.path.exists(f"{base}/summary.json"):
         return {"real_rows": "<tr><td colspan=7>run <code>python -m jetson_sim real</code></td></tr>", "real_n": "5",
-                "gate_skip": "–", "gate_recall": "–", "gate_auroc": "–", "real_max_drop": "–", "mvtec_int8": "–", "person_int8": "–",
+                "gate_skip": "–", "gate_recall": "–", "n_beat": "–", "dg_auc": "–", "dg_types": "–", "dg_ms": "–", "esc_human": "–", "esc_plain": "–", "gate_auroc": "–", "real_max_drop": "–", "mvtec_int8": "–", "person_int8": "–",
                 "dcase_fp32": "–", "dcase_int8": "–", "dcase_base": "–", "esc_int8": "–", "fire_int8": "–"}
     S = json.load(open(f"{base}/summary.json"))["rows"]
     rows = "".join(
         f"<tr><td><b>{r['dataset']}</b><br><span class=note>{r['modality']}</span></td><td>{r['task']}</td><td>{r['metric']}</td>"
-        f"<td class=n>{r['fp32']:.3f}</td><td class=n>{r['int8']:.3f}</td><td class=n>{_dpts(r['int8'] - r['fp32'])}</td>"
-        f"<td class=n>{'%.3f' % r['reference'] if r['reference'] else '–'}<br><span class=note>{r['reference_name']}</span></td></tr>" for r in S)
+        f"<td class=n>{r['fp32']:.3f}</td><td class=n>{'no NN' if r['int8'] is None else '%.3f' % r['int8']}</td>"
+        f"<td class=n>{'–' if r['int8'] is None else _dpts(r['int8'] - r['fp32'])}</td>"
+        f"<td class=n>{('%.3f' % r['reference'] + (' ✓' if r.get('beats_reference') else '')) if r['reference'] else '–'}<br><span class=note>{r['reference_name']}</span></td></tr>" for r in S)
     cc = json.load(open(f"{base}/cctv.json"))
     dc = json.load(open(f"{base}/dcase.json"))
-    by = {r["dataset"].split(" ")[0]: r for r in S}
-    return {"real_rows": rows, "real_n": str(len(S)),
+    dg = json.load(open(f"{base}/dcase_gauss.json"))
+    es = json.load(open(f"{base}/esc50.json"))
+    by = {r["dataset"].split(" ")[0]: r for r in S if r["int8"] is not None}
+    return {"real_rows": rows, "real_n": str(len({r["dataset"].split(":")[0].split(" (")[0] for r in S})),
+            "n_beat": str(sum(bool(r.get("beats_reference")) for r in S)),
+            "dg_auc": f"{dg['mean_auc_confirm']:.3f}", "dg_types": str(dg["types_beating_baseline_auc_confirm"]),
+            "dg_ms": f"{dg['types']['fan']['score_ms_per_clip_after_logmel']:.1f}",
+            "esc_human": f"{100 * es['human_accuracy_reference']:.1f}%", "esc_plain": f"{100 * es['plain_int8_all_layers']['acc']:.0f}%",
             "gate_skip": f"{100 * cc['motion_gate']['skip_rate']:.0f}%", "gate_recall": f"{100 * cc['motion_gate']['recall_moving']:.0f}%",
             "gate_auroc": f"{cc['motion_gate']['auroc']:.3f}",
-            "real_max_drop": f"{max(100 * (r['fp32'] - r['int8']) for r in S):.1f}",
+            "real_max_drop": f"{max(100 * (r['fp32'] - r['int8']) for r in S if r['int8'] is not None):.1f}",
             "mvtec_int8": f"{by['MVTec']['int8']:.3f}", "person_int8": f"{by['Industrial']['int8']:.3f}",
             "fire_int8": f"{by['D-Fire']['int8']:.3f}", "esc_int8": f"{100 * by['ESC-50']['int8']:.1f}%",
             "dcase_fp32": f"{dc['mean_auc_fp32']:.3f}", "dcase_int8": f"{dc['mean_auc_int8']:.3f}", "dcase_base": f"{dc['mean_auc_baseline']:.3f}"}

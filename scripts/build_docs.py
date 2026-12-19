@@ -20,6 +20,7 @@ RS = json.load(open("results/real/summary.json"))["rows"] if os.path.exists("res
 R_esc = json.load(open("results/real/esc50.json")) if os.path.exists("results/real/esc50.json") else None
 RC = json.load(open("results/real/cctv.json")) if os.path.exists("results/real/cctv.json") else None
 RD = json.load(open("results/real/dcase.json")) if os.path.exists("results/real/dcase.json") else None
+RG = json.load(open("results/real/dcase_gauss.json")) if os.path.exists("results/real/dcase_gauss.json") else None
 BW = bandwidth({}, A)
 SZ = size_all({}, A)
 BW5G = bandwidth({"data_eur_per_gb": A["costs"]["link_profiles"]["cellular_5g"]["eur_per_gb"]}, A)
@@ -77,22 +78,44 @@ FALLBACKS = [
 
 
 def dpts(r):
+    if r['int8'] is None:
+        return "–"
     d = round(100 * (r['int8'] - r['fp32']), 1)
     return f"{d + 0.0:+.1f}" if d else "0.0"
+
+
+def i8(r, bold=False):
+    if r['int8'] is None:
+        return "no NN"
+    return f"<b>{r['int8']:.3f}</b>" if bold else f"{r['int8']:.3f}"
+
+
+def beats():
+    """Sentence on the published references our edge pipeline beats (from the committed results)."""
+    out = []
+    if RG:
+        out.append(f"on machine sound, a per-machine Gaussian on log-mel statistics (no neural network, {RG['types']['fan']['score_ms_per_clip_after_logmel']:.1f} ms per 10-s clip) "
+                   f"reaches AUC <b>{RG['mean_auc_confirm']:.3f}</b> on unseen confirmation clips against <b>{RG['mean_auc_baseline']:.3f}</b> for the official DCASE 2020 baseline, "
+                   f"better on {RG['types_beating_baseline_auc_confirm']} of 6 machine types")
+    if R_esc and R_esc['int8']['acc'] > R_esc['human_accuracy_reference']:
+        out.append(f"on ESC-50, YAMNet at INT8 reaches <b>{pct(R_esc['int8']['acc'])}</b> accuracy, above human listeners ({pct(R_esc['human_accuracy_reference'])}) "
+                   f"and the dataset's CNN baseline ({pct(R_esc['piczak_cnn_baseline'])})")
+    return "; ".join(out)
 
 
 def real_section():
     if not RS:
         return ""
-    rows = "".join(f"<tr><td>{r['dataset']}</td><td>{r['task']}</td><td>{r['metric']}</td><td class='n'>{r['fp32']:.3f}</td><td class='n'>{r['int8']:.3f}</td>"
-                   f"<td class='n'>{dpts(r)}</td><td>{('%.3f ' % r['reference'] + r['reference_name']) if r['reference'] else '–'}</td></tr>" for r in RS)
+    short = lambda r: r['reference_name'].split(';')[0].split(' (')[0]  # noqa: E731
+    rows = "".join(f"<tr><td>{r['dataset']}</td><td>{r['metric']}</td><td class='n'>{r['fp32']:.3f}</td><td class='n'>{i8(r)}</td>"
+                   f"<td class='n'>{dpts(r)}</td><td>{('%.3f ' % r['reference'] + short(r) + (' ✓' if r.get('beats_reference') else '')) if r['reference'] else '–'}</td></tr>" for r in RS)
     g = RC["motion_gate"]
     return f"""<h2>7. Validation on real public data</h2>
-<p>The same recipe was applied to {len(RS)} real public datasets: a pretrained or compact model, static INT8 QDQ with a label-free choice of calibration, and batch-1 latency.
-The datasets are downloaded on demand and never redistributed (<code>python -m jetson_sim real</code>; sources and licences in <code>docs/DATASETS.md</code>).
-On real factory CCTV the motion gate skips <b>{pct(g['skip_rate'], 0)}</b> of frames, while {pct(g['recall_moving'], 0)} of frames with a moving person or object still reach the CNN (AUROC {g['auroc']:.3f}, leave-one-camera-out).
-The machine-sound detector is our re-implementation of the official DCASE 2020 baseline, trained on about a fifth of its data. Its anomaly score is the reconstruction residual, so the reconstruction head stays FP32 and the INT8 variant is chosen by rank agreement on normal clips only.</p>
-<table><tr><th>Dataset</th><th>Task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th>Published reference</th></tr>{rows}</table>"""
+<p>The same recipe was applied to {len({r['dataset'].split(':')[0].split(' (')[0] for r in RS})} real public datasets: a pretrained or compact model, static INT8 QDQ with label-free calibration, batch-1 latency. Data is downloaded on demand, never redistributed (<code>python -m jetson_sim real</code>; licences in <code>docs/DATASETS.md</code>).
+On real factory CCTV the motion gate skips <b>{pct(g['skip_rate'], 0)}</b> of frames while {pct(g['recall_moving'], 0)} of frames with motion still reach the CNN (AUROC {g['auroc']:.3f}).
+<b>Published baselines beaten</b>: {beats()}. Choices are label-free or made by nested cross-validation; the DCASE result is confirmed on a second, disjoint test sample.
+The re-implemented official DCASE autoencoder (a fifth of its training data) is kept as the INT8 study; its reconstruction head stays FP32.</p>
+<table><tr><th>Dataset</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th>Published reference (✓ = beaten)</th></tr>{rows}</table>"""
 
 
 def real_slide(foot):
@@ -100,17 +123,19 @@ def real_slide(foot):
         return ""
     g = RC["motion_gate"]
     rows = "".join(f"<tr><td><b>{r['dataset']}</b><br><span style='font-size:13px;color:#666'>{r['task']}</span></td><td>{r['metric']}</td>"
-                   f"<td class='n'>{r['fp32']:.3f}</td><td class='n'><b>{r['int8']:.3f}</b></td><td class='n'>{dpts(r)}</td>"
-                   f"<td class='n'>{'%.3f' % r['reference'] if r['reference'] else '–'}</td></tr>" for r in RS)
-    worst = max(100 * (r['fp32'] - r['int8']) for r in RS)
-    return f"""<div class="s"><div class="bar"></div><h2>Real public data: the INT8 recipe holds outside the simulator</h2>
+                   f"<td class='n'>{r['fp32']:.3f}</td><td class='n' style='white-space:nowrap'>{i8(r, True)}</td><td class='n'>{dpts(r)}</td>"
+                   f"<td class='n' style='white-space:nowrap'>{('%.3f' % r['reference'] + (' ✓' if r.get('beats_reference') else '')) if r['reference'] else '–'}</td></tr>" for r in RS)
+    q = [r for r in RS if r['int8'] is not None]
+    worst = max(100 * (r['fp32'] - r['int8']) for r in q)
+    nb = sum(bool(r.get('beats_reference')) for r in RS)
+    return f"""<div class="s"><div class="bar"></div><h2>Real public data: {nb} published baselines beaten, INT8 holds</h2>
  <div class="g2" style="grid-template-columns:1.55fr 1fr;gap:26px"><div><table style="font-size:15px"><tr><th>Dataset · task</th><th>Metric</th><th class="n">FP32</th><th class="n">INT8</th><th class="n">Δ pts</th><th class="n">Ref.</th></tr>{rows}</table>
- <p style="font-size:13px;color:#666;margin:8px 0 0">Ref.: official DCASE 2020 baseline (full training set) · PatchCore WRN-50 · human listeners. Data downloaded on demand, never redistributed.</p>
- <img src="{img('docs/figures/real_data.png')}" style="width:100%;margin-top:10px"></div>
+ <p style="font-size:13px;color:#666;margin:8px 0 0">Ref.: official DCASE 2020 baseline (full training set) · PatchCore WRN-50 · human listeners. ✓ = beaten. Data downloaded on demand, never redistributed.</p>
+ </div>
  <div><div class="kp" style="grid-template-columns:1fr;margin:0">
- <div class="k"><b>{pct(g['skip_rate'], 0)} skipped</b><span>real factory-CCTV frames filtered by the motion gate, while {pct(g['recall_moving'], 0)} of frames with moving people or objects still reach the CNN</span></div>
- <div class="k"><b>≤ {worst:.1f} pts</b><span>largest INT8 loss across {len(RS)} real tasks (calibration chosen without test labels)</span></div>
- <div class="k"><b>{pct(R_esc['plain_int8_all_layers']['acc'], 0)} → {pct(R_esc['int8']['acc'], 0)}</b><span>plain INT8 broke YAMNet (MobileNet); the label-free sensitivity rule kept {len(R_esc['quantization']['fp32_nodes'])} of 28 layers in FP32 and restored it</span></div></div></div></div>{foot(6)}</div>
+ <div class="k"><b>{RG['mean_auc_confirm']:.3f} vs {RG['mean_auc_baseline']:.3f}</b><span>machine-fault AUC on unseen clips: beats the official DCASE baseline on {RG['types_beating_baseline_auc_confirm']}/6 machine types with no neural network ({RG['types']['fan']['score_ms_per_clip_after_logmel']:.1f} ms per clip)</span></div>
+ <div class="k"><b>{pct(R_esc['int8']['acc'], 0)} vs {pct(R_esc['human_accuracy_reference'], 0)}</b><span>ESC-50 at INT8 vs human listeners. Plain INT8 broke YAMNet ({pct(R_esc['plain_int8_all_layers']['acc'], 0)}); keeping {len(R_esc['quantization']['fp32_nodes'])} of 28 layers FP32 restored it</span></div>
+ <div class="k"><b>{pct(g['skip_rate'], 0)} skipped · ≤ {worst:.1f} pts</b><span>CCTV frames filtered by the motion gate ({pct(g['recall_moving'], 0)} of moving frames still analysed) · largest INT8 loss on any real task</span></div></div></div></div></div>{foot(6)}</div>
 """
 
 
@@ -222,7 +247,7 @@ Orin NX 16GB adds DLA offload and NVENC evidence clips, and handles YOLOv8s INT8
 
 {real_section()}
 <h2>8. Verification, limitations and next steps</h2>
-<p><b>Verification (deliverable 3).</b> 45 automated tests (<code>pytest</code>, ≈20 s, incl. Python↔browser parity and real-data guards) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
+<p><b>Verification (deliverable 3).</b> 48 automated tests (<code>pytest</code>, ≈20 s, incl. Python↔browser parity and real-data guards) cover reproducibility, the INT8 accuracy budget (Δ ≤ 3 pts, agreement ≥ 93% on unseen seeds), harness metrics, hand-checked bandwidth maths,
 sizing monotonicity, Python↔JS parity, the sourcing of every assumption, fusion rules, all fallback policies, store-and-forward ordering and eviction, an HTTP round-trip with an outage, an end-to-end demo and headless UI rendering (<code>docs/VERIFICATION.md</code>).</p>
 <p><b>Limitations.</b> (1) The Jetson figures are <i>modelled</i>; host figures are measured on a CPU. (2) The core benchmark is synthetic. Section 7 checks the INT8 recipe on real public data, but not on the customer's own site.
 (3) The random-feature trunk trades accuracy for a dependency-free toolchain; a production deployment would fine-tune a detector (e.g. YOLOv8n) on site data.
@@ -272,7 +297,7 @@ def slides():
   <div class="k"><b>{100 * a['video']['delta_acc_clean']:+.1f} pts</b><span>INT8 accuracy cost ({pct(a['video']['agreement_clean'])} agreement)</span></div>
   <div class="k"><b>{BW['reduction_factor']:,.0f}×</b><span>less uplink than raw streams</span></div>
   <div class="k"><b>{BW['payback_months'] * 30:.0f} days</b><span>Jetson payback (default scenario)</span></div>
-  <div class="k"><b>45 / 45</b><span>verification tests passing</span></div>
+  <div class="k"><b>48 / 48</b><span>verification tests passing</span></div>
  </div>
  <div style="display:flex;gap:26px;align-items:flex-end;margin-top:8px"><img src="{img('docs/figures/mosaic_still.png')}" style="width:520px;border-radius:10px;border:2px solid rgba(255,255,255,.35)">
  <div style="font-size:17px;color:#dbe9fb;line-height:1.6">Live prototype: 4 synthetic camera+mic zones<br>→ INT8 pre-analysis on the edge<br>→ fused JSON situations to a central server<br><br><b style="color:#fff;font-size:19px">Gaurav Rai</b><br>github.com/gauravrai1704/Jetson_sim<br>▶ gauravrai1704.github.io/Jetson_sim</div></div>
@@ -321,7 +346,7 @@ def slides():
  <div class="k"><b>{round(D['event_metrics']['incident_recall'] * D['event_metrics']['incidents'])} / {D['event_metrics']['incidents']}</b><span>incidents detected: {len(D['fused_situations'])} fused + 1 audio-only while camera blind</span></div>
  <div class="k"><b>{pct(D['event_metrics']['precision_excl_injected_drift'], 0)}</b><span>event precision outside the injected INT8-drift window</span></div>
  <div class="k"><b>{D['reduction_factor']:,.0f}×</b><span>less uplink in the live run ({D['uplink_bytes'] / 1e3:.0f} kB vs {D['raw_equivalent_bytes'] / 1e6:.0f} MB)</span></div>
- <div class="k"><b>45 tests</b><span>green in ≈20 s · <code>pytest -q</code></span></div></div>
+ <div class="k"><b>48 tests</b><span>green in ≈20 s · <code>pytest -q</code></span></div></div>
  <p style="font-size:16px;margin:0"><b>Next:</b> calibrate on a real Orin with <code>run_trt.sh</code> → site data → MQTT + DeepStream.</p></div></div>
  <img src="{img('docs/figures/demo_timeline.png')}" style="width:60%;display:block;margin:8px auto 0">{foot(7 if RS else 6)}</div>
 </body></html>"""

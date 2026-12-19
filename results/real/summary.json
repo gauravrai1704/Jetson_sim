@@ -3,12 +3,24 @@
   {
    "dataset": "MIMII + ToyADMOS (DCASE 2020 T2)",
    "modality": "machine sound",
-   "task": "unsupervised fault detection (6 machine types)",
+   "task": "fault detection, official autoencoder re-implemented (6 machine types)",
    "metric": "AUC",
    "fp32": 0.7027278798081827,
    "int8": 0.7018462809917355,
    "reference": 0.7351,
-   "reference_name": "official DCASE baseline (full train set)"
+   "reference_name": "official DCASE baseline (full train set)",
+   "beats_reference": false
+  },
+  {
+   "dataset": "MIMII + ToyADMOS: edge detector",
+   "modality": "machine sound",
+   "task": "fault detection, per-machine Gaussian, no neural network (unseen confirmation clips)",
+   "metric": "AUC",
+   "fp32": 0.820843070565798,
+   "int8": null,
+   "reference": 0.7351,
+   "reference_name": "official DCASE baseline; beaten on 6/6 machine types",
+   "beats_reference": true
   },
   {
    "dataset": "MVTec AD",
@@ -18,7 +30,8 @@
    "fp32": 0.9610182378296646,
    "int8": 0.9478867667965861,
    "reference": 0.99075,
-   "reference_name": "PatchCore, WideResNet-50 (CVPR 2022)"
+   "reference_name": "PatchCore, WideResNet-50 (CVPR 2022)",
+   "beats_reference": false
   },
   {
    "dataset": "D-Fire",
@@ -28,7 +41,8 @@
    "fp32": 0.9091476003602467,
    "int8": 0.906670958414481,
    "reference": null,
-   "reference_name": ""
+   "reference_name": "",
+   "beats_reference": false
   },
   {
    "dataset": "Industrial static cameras",
@@ -38,17 +52,19 @@
    "fp32": 0.9831687083386109,
    "int8": 0.9829857750981577,
    "reference": null,
-   "reference_name": ""
+   "reference_name": "",
+   "beats_reference": false
   },
   {
    "dataset": "ESC-50",
    "modality": "environmental sound",
    "task": "50-class event recognition (5-fold CV)",
    "metric": "accuracy",
-   "fp32": 0.6795,
-   "int8": 0.6739999999999999,
+   "fp32": 0.8594999999999999,
+   "int8": 0.852,
    "reference": 0.813,
-   "reference_name": "human listeners (Piczak 2015)"
+   "reference_name": "human listeners (Piczak 2015); dataset CNN baseline 0.645",
+   "beats_reference": true
   }
  ]
 }

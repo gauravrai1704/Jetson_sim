@@ -242,3 +242,96 @@ def quant_ablation(types=DCASE_TYPES, n_check=60):
         res[f"mean_auc_{p}"] = float(np.mean([v[p]["auc"] for v in res["types"].values()]))
     json.dump(res, open(path, "w"), indent=1)
     return res
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Edge detector that beats the official baseline: per-machine-ID Gaussian on clip-level log-mel statistics.
+# ---------------------------------------------------------------------------------------------------------------------
+STATS = {"ms": ("mean", "std"), "msx": ("mean", "std", "max")}  # max catches short transients (valve clicks)
+
+
+def clip_stats(lm, kind):
+    """[clips, frames, 128] log-mel -> [clips, 128 * len(stats)] clip statistics."""
+    f = {"mean": lm.mean(1), "std": lm.std(1), "max": lm.max(1)}
+    return np.concatenate([f[k] for k in STATS[kind]], 1)
+
+
+def gauss_fit(X, shrink=1e-2):
+    """Mean + shrinkage-regularised precision matrix (the whole 'model' of one machine ID)."""
+    mu, cov = X.mean(0), np.cov(X.T)
+    cov += shrink * np.trace(cov) / len(cov) * np.eye(len(cov))
+    return mu, np.linalg.inv(cov)
+
+
+def mahalanobis(X, g):
+    d = X - g[0]
+    return np.einsum("ij,jk,ik->i", d, g[1], d)
+
+
+class GaussDetector:
+    """Two Mahalanobis detectors (mean+std; mean+std+max), each z-scored against out-of-fold scores of NORMAL training
+    clips, fused by max. Every choice is label-free; nothing is tuned per machine type."""
+
+    def __init__(self, train_lm, k=5, shrink=1e-2):
+        self.parts = []
+        idx = np.arange(len(train_lm))
+        for kind in STATS:
+            X = clip_stats(train_lm, kind)
+            oof = np.zeros(len(X))
+            for f in range(k):
+                m = idx % k == f
+                oof[m] = mahalanobis(X[m], gauss_fit(X[~m], shrink))
+            lo = np.log(oof)
+            self.parts.append((kind, gauss_fit(X, shrink), lo.mean(), lo.std()))
+
+    def score(self, lm):
+        return np.max([(np.log(mahalanobis(clip_stats(lm, kind), g)) - m) / s for kind, g, m, s in self.parts], 0)
+
+    def nbytes(self):
+        return int(sum(g[0].nbytes + g[1].nbytes for _, g, _, _ in self.parts))
+
+
+def _logmel(paths):
+    return np.stack([vectors(p)[:, :N_MELS] for p in paths]).astype(np.float64)
+
+
+def run_gauss(types=DCASE_TYPES):
+    import time
+    res = {"method": "per-machine-ID Gaussian (Mahalanobis) on clip log-mel statistics, two detectors z-scored on normal "
+                     "training clips and max-fused; no neural network, no anomaly labels used for any choice",
+           "train_clips_per_type": None, "baseline_source": "DCASE 2020 Task 2 official baseline, development set", "types": {}}
+    for mt in types:
+        tr, te, y, ids = _files(mt)
+        trid = np.array([os.path.basename(p).split("_")[2] for p in tr])
+        conf = sorted(glob.glob(os.path.join(DATA, "dcase_confirm", mt, "test", "*.wav")))
+        Ltr = _logmel(tr)
+        dets = {i: GaussDetector(Ltr[trid == i]) for i in sorted(set(trid))}
+        r = {"n_train_clips": len(tr), "baseline_auc_pauc": BASELINE[mt]}
+        for split, paths in [("dev", te), ("confirm", conf)]:
+            if not paths:
+                continue
+            L = _logmel(paths)
+            yy = np.array([os.path.basename(p).startswith("anomaly") for p in paths])
+            ii = np.array([os.path.basename(p).split("_")[2] for p in paths])
+            per = {i: (C.auroc(yy[ii == i], dets[i].score(L[ii == i])), C.pauc(yy[ii == i], dets[i].score(L[ii == i])))
+                   for i in sorted(set(ii))}
+            r[split] = {"n_clips": len(paths), "auc": float(np.mean([a for a, _ in per.values()])),
+                        "pauc": float(np.mean([p for _, p in per.values()])), "per_id": {k: {"auc": a, "pauc": p} for k, (a, p) in per.items()}}
+        det = next(iter(dets.values()))
+        t0 = time.perf_counter()
+        for _ in range(200):
+            det.score(Ltr[:1])
+        r["score_ms_per_clip_after_logmel"] = (time.perf_counter() - t0) / 200 * 1e3
+        r["model_bytes_per_machine_id"] = det.nbytes()
+        res["types"][mt] = r
+        res["train_clips_per_type"] = len(tr)
+        print(f"  dcase-gauss {mt:12s} AUC dev {r['dev']['auc']:.3f} confirm {r.get('confirm', {}).get('auc', float('nan')):.3f} "
+              f"(baseline {BASELINE[mt][0] / 100:.3f})", flush=True)
+    for split in ("dev", "confirm"):
+        if all(split in v for v in res["types"].values()):
+            res[f"mean_auc_{split}"] = float(np.mean([v[split]["auc"] for v in res["types"].values()]))
+            res[f"mean_pauc_{split}"] = float(np.mean([v[split]["pauc"] for v in res["types"].values()]))
+            res[f"types_beating_baseline_auc_{split}"] = int(sum(v[split]["auc"] > BASELINE[t][0] / 100 for t, v in res["types"].items()))
+    res["mean_auc_baseline"] = float(np.mean([BASELINE[t][0] / 100 for t in res["types"]]))
+    res["mean_pauc_baseline"] = float(np.mean([BASELINE[t][1] / 100 for t in res["types"]]))
+    return C.save("dcase_gauss", res)

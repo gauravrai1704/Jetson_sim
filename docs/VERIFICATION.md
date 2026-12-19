@@ -1,4 +1,4 @@
-# Verification tests (45, `python -m pytest -q`)
+# Verification tests (48, `python -m pytest -q`)
 
 | # | Test | What it proves | Requirement |
 |---|---|---|---|
@@ -46,3 +46,6 @@
 | 43 | `test_real_results_int8_within_budget` | real data: INT8 within 2 pts of FP32 on MVTec AD, D-Fire, factory CCTV, ESC-50 | **real data** |
 | 44 | `test_real_results_machine_sound_and_motion_gate` | real data: machine-sound AUC above chance; motion gate on real CCTV (AUROC > 0.9, recall > 90%, skips > 20%) | **real data** |
 | 45 | `test_mixed_precision_rescues_depthwise_audio_cnn` | real data: plain INT8 collapses YAMNet; label-free mixed precision restores ≥ 0.98 cosine with < 50% FLOPs in FP32 | **real data** |
+| 46 | `test_pauc_is_the_official_dcase_definition` | pAUC equals `sklearn.metrics.roc_auc_score(max_fpr=0.1)`, the call in the official DCASE 2020 baseline (McClish-standardised) | metrics |
+| 47 | `test_gauss_detector_catches_steady_and_transient_faults` | per-machine Gaussian detector flags both a spectral shift and a 20 ms click (AUROC > 0.95) | real-data tooling |
+| 48 | `test_real_results_beat_published_baselines` | real data: beats the official DCASE 2020 baseline (AUC and pAUC, 6/6 machine types, unseen confirmation clips) and human listeners on ESC-50 at INT8; threshold from nested CV | **real data** |

@@ -23,7 +23,7 @@ web/index.html            interactive Jetson sizing + bandwidth/cost calculator 
 README.md                 quick start; results; deliverables map
 
 Run:   pip install -r requirements.txt
-       python -m pytest -q             (45 verification tests)
+       python -m pytest -q             (48 verification tests)
        python -m jetson_sim bench      (FP32 vs INT8 benchmark)
        python -m jetson_sim demo       (live edge->server demo, http://127.0.0.1:8765/#live)
 Website (live in-browser edge node, calculator): https://gauravrai1704.github.io/Jetson_sim/

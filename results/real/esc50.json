@@ -1,5 +1,5 @@
 {
- "method": "YAMNet (AudioSet) embeddings, mean+max pooled, linear probe, official 5-fold CV",
+ "method": "YAMNet (AudioSet) patch embeddings, near-silent padding dropped, patch-level linear probe with mean log-probability over the clip; official 5-fold CV, silence threshold chosen by nested CV",
  "quantization": {
   "method": "minmax",
   "feature_cosine_vs_fp32": 0.9903031628521841,
@@ -32,51 +32,60 @@
    "node_Conv_108": 0.9730857359882945
   },
   "n_quantizable": 28,
-  "fp32_flop_share": 0.3301105590618146
+  "fp32_flop_share": 0.32756425441193887
  },
  "n_clips": 2000,
  "human_accuracy_reference": 0.813,
+ "piczak_cnn_baseline": 0.645,
+ "silence_gap_chosen_per_fold": {
+  "1": 1.0,
+  "2": 1.0,
+  "3": 1.0,
+  "4": 1.0,
+  "5": 1.0
+ },
+ "previous_method_clip_meanmax_probe_fp32_acc": 0.6795,
  "fp32": {
-  "acc": 0.6795,
+  "acc": 0.8594999999999999,
   "acc_per_fold": [
-   0.7225,
-   0.5,
-   0.6225,
-   0.79,
-   0.7625
+   0.83,
+   0.8975,
+   0.88,
+   0.8575,
+   0.8325
   ],
   "safety_class_recall": {
-   "crackling_fire": 0.725,
-   "door_wood_knock": 0.65,
-   "clock_alarm": 0.775,
-   "glass_breaking": 0.725,
-   "chainsaw": 0.8,
-   "siren": 0.8,
-   "engine": 0.5,
-   "hand_saw": 0.625
+   "crackling_fire": 0.825,
+   "door_wood_knock": 0.85,
+   "clock_alarm": 0.975,
+   "glass_breaking": 0.875,
+   "chainsaw": 0.925,
+   "siren": 0.925,
+   "engine": 0.75,
+   "hand_saw": 0.9
   }
  },
  "int8": {
-  "acc": 0.6739999999999999,
+  "acc": 0.852,
   "acc_per_fold": [
-   0.72,
-   0.495,
-   0.6125,
-   0.79,
-   0.7525
+   0.82,
+   0.8775,
+   0.865,
+   0.865,
+   0.8325
   ],
   "safety_class_recall": {
-   "crackling_fire": 0.725,
-   "door_wood_knock": 0.675,
-   "clock_alarm": 0.75,
-   "glass_breaking": 0.775,
-   "chainsaw": 0.8,
-   "siren": 0.8,
-   "engine": 0.475,
-   "hand_saw": 0.625
+   "crackling_fire": 0.825,
+   "door_wood_knock": 0.85,
+   "clock_alarm": 0.95,
+   "glass_breaking": 0.875,
+   "chainsaw": 0.875,
+   "siren": 0.95,
+   "engine": 0.65,
+   "hand_saw": 0.875
   }
  },
- "int8_fp32_agreement": 0.927,
+ "int8_fp32_agreement": 0.96,
  "zero_shot_siren_top_label": {
   "fp32": {
    "Siren": 20,
@@ -91,12 +100,12 @@
  },
  "latency_ms_per_0.96s_patch": {
   "fp32": {
-   "p50": 0.7404259999930218,
-   "p95": 5.310802550013704
+   "p50": 0.7287049998012662,
+   "p95": 1.1258293502123695
   },
   "int8": {
-   "p50": 1.0490370000297844,
-   "p95": 1.1756929500052138
+   "p50": 1.055227499364264,
+   "p95": 1.1627149997366357
   }
  },
  "model_bytes": {
@@ -104,7 +113,7 @@
   "int8": 10202786
  },
  "plain_int8_all_layers": {
-  "acc": 0.05,
+  "acc": 0.025500000000000002,
   "feature_cosine_vs_fp32": 0.5735437149403715
  }
 }

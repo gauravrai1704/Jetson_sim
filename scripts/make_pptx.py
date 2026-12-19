@@ -13,7 +13,7 @@ NOTES = [
     "Fresh process per config. INT8 costs 1.2 pts with 97% agreement. Calibration ablation and layer sensitivity. Robustness 20% -> 72%.",
     "Sizing: FP32 is compute-bound; INT8 moves the bottleneck to NVDEC. Cheapest tier that fits. All assumptions cited and editable.",
     "Bandwidth and cost: ~17,000x less uplink; payback in days; sensitivity on link price (fibre, 5G, LAN).",
-    "Real public data: the same INT8 recipe on MIMII/ToyADMOS machine faults, MVTec AD defects, D-Fire, real factory CCTV and ESC-50. Calibration is chosen without test labels; the worst INT8 loss is small. Data downloaded on demand, never redistributed.",
+    "Real public data, five datasets. Two published baselines beaten. Machine faults: 0.821 AUC vs 0.735 for the official DCASE 2020 baseline, on all 6 machine types, with no neural network, measured on a second test sample never used for any choice. ESC-50: 85% at INT8 vs 81% for human listeners; plain INT8 had collapsed to chance, and mixed precision fixed it. Honest: these are the official baselines, not the state of the art, and MVTec (PatchCore with a 6x larger backbone) is not beaten.",
     "Reliability: each failure has a detector, a fallback and a test. Then switch to the live demo.",
 ]
 
