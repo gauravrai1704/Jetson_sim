@@ -122,7 +122,7 @@ def main():
     for f in os.listdir("models"):
         if f.endswith(".onnx"):
             shutil.copy(os.path.join("models", f), os.path.join(OUT, "models"))
-    for src, dst in [("report/report.pdf", "report.pdf"), ("slides/slides.pdf", "slides.pdf"), ("slides/slides.pptx", "slides.pptx"),
+    for src, dst in [("report/report.pdf", "report.pdf"), ("site/slides.pdf", "slides.pdf"), ("slides/slides.pptx", "slides.pptx"),
                      ("docs/demo_mosaic.gif", "demo_mosaic.gif"), ("results/latest.json", "results.json")]:
         if os.path.exists(src):
             shutil.copy(src, os.path.join(OUT, dst))
