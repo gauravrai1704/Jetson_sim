@@ -126,7 +126,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 |---|---|
 | Runnable benchmark harness: FPS, latency, RAM, accuracy delta | `jetson_sim/bench.py`, `python -m jetson_sim bench`, `results/` |
 | Interactive Jetson sizing + bandwidth/cost calculator, 3 tiers, cited assumptions | `web/index.html` (+ `web/calc.js`), `jetson_sim/calculator.py`, `jetson_sim/assumptions.json` |
-| Edge-to-server sensor-fusion architecture diagram | `web/architecture.svg`, `docs/ARCHITECTURE.md` |
+| Edge-to-server sensor-fusion architecture diagram | `overleaf/architecture.pdf` (diagram, walkthrough, design choices, tests), `web/architecture.svg`, `docs/ARCHITECTURE.md` |
 | ≥ 10 verification tests | `tests/`: 48 tests, mapped in `docs/VERIFICATION.md` |
 | 3–4-page technical report (capability matrix, failure fallbacks) | `overleaf/report.pdf` (LaTeX source alongside) |
 | 5–7 slides | `overleaf/slides.pdf`, `overleaf/slides.pptx` |

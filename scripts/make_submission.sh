@@ -13,6 +13,7 @@ cp overleaf/slides.pdf "$TMP/$NAME/02_Slides.pdf"
 cp overleaf/slides.pptx "$TMP/$NAME/02_Slides.pptx"
 cp docs/DEMO_SCRIPT.md "$TMP/$NAME/03_Demo_Run_Sheet.md"
 cp docs/handbook/handbook.pdf "$TMP/$NAME/04_Technical_Handbook.pdf"
+cp overleaf/architecture.pdf "$TMP/$NAME/05_Architecture_and_Verification_Tests.pdf"
 cat > "$TMP/$NAME/00_START_HERE.txt" <<TXT
 GIZ AI Innovation Challenge 2027 - Challenge V: Edge AI for Situation Analysis
 Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
@@ -21,6 +22,7 @@ Jetson Quantized Stream Profiler & Bandwidth Sim - Gaurav Rai
 02_Slides.pdf / .pptx     7 slides (LaTeX sources for report and slides in overleaf/)
 03_Demo_Run_Sheet.md      10-minute live demo script
 04_Technical_Handbook.pdf in-depth handbook: concepts, design, all results, Q&A (LaTeX source in docs/handbook/)
+05_Architecture_and_Verification_Tests.pdf  edge-to-server sensor-fusion architecture diagram, design choices, all 48 tests
 web/index.html            interactive Jetson sizing + bandwidth/cost calculator (open in any browser, works offline)
 README.md                 quick start; results; deliverables map
 

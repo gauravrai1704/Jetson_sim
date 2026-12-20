@@ -1,0 +1,357 @@
+% Edge-to-server sensor-fusion architecture + verification tests
+% Overleaf: set architecture.tex as main document, compiler pdfLaTeX.
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[a4paper,margin=1.9cm,top=1.7cm,bottom=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont={bf,sf},skip=4pt]{caption}
+\usepackage{titlesec}
+\usepackage{needspace}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{textcomp}
+\providecommand{\euro}{\texteuro}
+
+\definecolor{ink}{HTML}{14213D}
+\definecolor{accent}{HTML}{1F6FEB}
+\definecolor{good}{HTML}{2E7D32}
+\definecolor{warn}{HTML}{B26A00}
+\definecolor{bad}{HTML}{C62828}
+\definecolor{soft}{HTML}{F3F6FA}
+\definecolor{mid}{HTML}{5B6475}
+
+\titleformat{\section}{\needspace{8\baselineskip}\sffamily\bfseries\Large\color{ink}}{\color{accent}\thesection}{0.6em}{}
+\titleformat{\subsection}{\needspace{6\baselineskip}\sffamily\bfseries\large\color{ink}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist{nosep,leftmargin=1.3em,itemsep=2pt}
+\renewcommand{\arraystretch}{1.18}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\num}[1]{\tikz[baseline=(n.base)]\node[circle,fill=accent,text=white,inner sep=1.2pt,font=\sffamily\bfseries\scriptsize,minimum size=4.2mm](n){#1};}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newtcolorbox{keybox}{colback=soft,colframe=soft,arc=2pt,left=7pt,right=7pt,top=4pt,bottom=4pt}
+
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\sffamily\scriptsize\color{gray}Jetson Quantized Stream Profiler \& Bandwidth Sim · Architecture and verification · Gaurav Rai}
+\fancyfoot[R]{\sffamily\scriptsize\color{gray}\thepage}
+
+\begin{document}
+
+{\sffamily
+{\color{accent}\small\bfseries GIZ AI INNOVATION CHALLENGE 2027 · CHALLENGE V}\\[2pt]
+{\color{ink}\LARGE\bfseries Edge-to-Server Sensor-Fusion Architecture}\\[2pt]
+{\color{ink}\Large and Verification Tests}\\[4pt]
+{\small Jetson Quantized Stream Profiler \& Bandwidth Sim · Gaurav Rai · December 2026 ·
+\href{https://github.com/gauravrai1704/Jetson_sim}{\color{accent}github.com/gauravrai1704/Jetson\_sim}}}
+
+\begin{keybox}\small
+\textbf{In one sentence:} cameras and microphones in each factory zone are analysed \emph{on site} by INT8 models on an NVIDIA Jetson; video and audio evidence is confirmed over time and combined into short JSON \emph{situation events}; only these events (about 314 bytes each) travel to a central server. A health controller keeps the node safe when sensors, models, compute or the network fail. \textbf{48 automated tests} verify every part, from data generation to the end-to-end demo; the 14 that map directly to the brief are highlighted in Section~\ref{sec:core}.
+\end{keybox}
+
+% =====================================================================
+\section{Architecture diagram}
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, node distance=5mm and 6mm,
+  box/.style={draw=ink!70,rounded corners=2pt,fill=white,align=center,minimum height=10mm,inner sep=3pt,text width=24mm},
+  hl/.style={box,fill=accent!12,draw=accent},
+  sv/.style={box,fill=good!8,draw=good},
+  ar/.style={-{Stealth[length=2mm]},thick,draw=ink!70},
+  da/.style={ar,dashed,draw=warn},
+  lab/.style={font=\sffamily\tiny,text=mid,align=center},
+  badge/.style={circle,fill=accent,text=white,inner sep=1pt,font=\sffamily\bfseries\tiny,minimum size=4mm}]
+  % sensors
+  \node[box,text width=17mm] (cam) {IP camera\\1080p H.265\\15 fps};
+  \node[box,text width=17mm,below=16mm of cam] (mic) {Microphone\\16 kHz mono};
+  % edge row 1
+  \node[box,right=12mm of cam] (dec) {Hardware decode\\(NVDEC + VIC)\\area-scale to 96$\times$96};
+  \node[box,right=of dec] (pre) {Pre-analysis\\gain control, motion\\channels, motion gate};
+  \node[box,right=12mm of mic] (afe) {Audio front-end\\1 s log-mel\\every 0.5 s};
+  \node[hl,right=of pre,yshift=-13mm,text width=25mm] (eng) {\textbf{INT8 engines}\\video CNN + audio CNN\\batched over N streams};
+  \node[box,right=of eng,text width=26mm] (fus) {\textbf{Sensor fusion}\\k-of-n debounce\\rule pairing, noisy-OR\\cooldown};
+  \node[box,right=of fus,text width=22mm] (ev) {\textbf{Event builder}\\JSON v1.0\\store \& forward};
+  % edge row 3
+  \node[box,below=10mm of eng,xshift=-10mm,text width=22mm] (sh) {FP32 shadow\\check on a sample};
+  \node[box,below=10mm of fus,xshift=6mm,text width=30mm] (hc) {\textbf{Health \& fallback controller}\\precision ladder, load\\shedding, sensor health};
+  \begin{scope}[on background layer]
+    \node[draw=accent,dashed,rounded corners,fill=soft,fit=(dec)(pre)(afe)(eng)(fus)(ev)(sh)(hc),inner sep=4mm,
+      label={[font=\sffamily\bfseries\small,text=accent,anchor=south west]north west:Jetson Orin edge node (on site)}] (edge) {};
+  \end{scope}
+  % server (row below the edge node)
+  \node[sv,below=38mm of ev,text width=24mm] (ing) {Ingest API\\schema validation};
+  \node[sv,left=of ing,text width=24mm] (board) {Situation board\\alerts, MES/SCADA};
+  \node[sv,left=of board,text width=24mm] (ver) {Heavy verification\\on snapshots, on demand};
+  \node[sv,left=of ver,text width=24mm] (ops) {Fleet operations\\models, thresholds, config};
+  % arrows
+  \draw[ar] (cam)--(dec); \draw[ar] (dec)--(pre);
+  \draw[ar] (pre.east)-|($(eng.north)+(-4mm,0)$);
+  \draw[ar] (mic)--(afe); \draw[ar] (afe.east)-|($(eng.west)+(0,-3mm)$) ;
+  \draw[ar] (eng)--(fus); \draw[ar] (fus)--(ev);
+  \draw[ar,<->] ($(eng.south)+(-6mm,0)$)--($(sh.north)+(4mm,0)$);
+  \draw[ar] (sh)--(hc);
+  \draw[da] (hc.north)--node[right,lab,text=warn]{modality\\flags}(fus.south);
+  \draw[da] ($(hc.west)+(0,2mm)$)-|node[pos=0.25,above,lab,text=warn]{escalate / shed}($(eng.south)+(6mm,0)$);
+  \draw[ar] (hc.east)-|node[pos=0.3,below,lab]{health events}($(ev.south)+(-4mm,0)$);
+  \draw[ar,draw=good,line width=1.4pt] ($(ev.south)+(5mm,0)$)--node[right,lab,text=good,pos=0.78,font=\sffamily\scriptsize\bfseries]{JSON events, $\approx$1.5 kbit/s (the only data leaving the site)}($(ing.north)+(5mm,0)$);
+  \draw[ar,draw=good] (ing)--(board); \draw[ar,draw=good] (board)--(ver);
+  \draw[da,draw=good] (ops.north)--node[right,text=good,pos=0.5,font=\sffamily\scriptsize]{models, thresholds, config}(ops.north|-edge.south);
+  % containers
+  \begin{scope}[on background layer]
+    \node[draw=good,dashed,rounded corners,fit=(ing)(board)(ver)(ops),inner sep=3mm,
+      label={[font=\sffamily\bfseries\small,text=good,anchor=north west]south west:Central server (data centre or cloud)}] {};
+    \node[draw=mid,dashed,rounded corners,fit=(cam)(mic),inner sep=2.5mm,
+      label={[font=\sffamily\bfseries\small,text=mid,anchor=north west]south west:Sensors per zone}] {};
+  \end{scope}
+  % badges
+  \node[badge] at (dec.north west) {1};
+  \node[badge] at (pre.north west) {2};
+  \node[badge] at (afe.north west) {3};
+  \node[badge] at (eng.north west) {4};
+  \node[badge] at (fus.north west) {5};
+  \node[badge] at (ev.north west) {6};
+  \node[badge] at (sh.north west) {7};
+  \node[badge] at (hc.north west) {8};
+  \node[badge] at (ing.north west) {9};
+\end{tikzpicture}}
+\caption{Edge-to-server sensor-fusion architecture. Solid arrows carry data, dashed arrows carry control. Raw video and audio never leave the Jetson; only events cross the site boundary. Numbers refer to Section~\ref{sec:walk}.}
+\label{fig:arch}
+\end{figure}
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& \textbf{Raw streaming (today)} & \textbf{This architecture} & \textbf{Factor} \\
+\midrule
+Uplink, 8 cameras + 8 microphones & 25.9 Mbit/s & 1.5 kbit/s & $\approx$17{,}000$\times$ less \\
+Data per month & 8{,}377 GB & 0.49 GB & \\
+Running cost per month (default prices) & \euro1{,}263 & \euro65 & 95\% less \\
+Live demo (95 s, 4 zones) & 154 MB raw & 11.1 kB sent & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{Walking through the diagram}\label{sec:walk}
+
+The pipeline runs once per \emph{zone} (one camera + one microphone), and many zones share one Jetson by batching.
+
+\num{1} \textbf{Hardware decode.} The H.265 stream is decoded by the Jetson's dedicated video decoder (NVDEC) and scaled by the image engine (VIC), so the GPU is not spent on decoding. Frames are reduced to 96$\times$96 with a 3$\times$3 \emph{area} filter, which averages pixels instead of picking them; this prevents noise from turning into false patterns (aliasing). \emph{Note:} the sizing study shows NVDEC is the real limit for light models (16 / 27 / 33 streams of 1080p15 on Nano / NX / AGX).
+
+\num{2} \textbf{Pre-analysis.} Automatic gain control normalises each frame's brightness, so a dark night shift looks like a bright day shift to the model. Two \emph{motion channels} (difference to the previous frames) are added, because most factory incidents are about change. A \emph{motion gate} skips the neural network when nothing in the frame changed: 64\% of frames were skipped in the benchmark, 43\% on real factory CCTV with 94\% of activity still caught.
+
+\num{3} \textbf{Audio front-end.} One second of audio becomes a 40-band log-mel spectrogram (a ``picture'' of the sound), produced every 0.5 s so short events are not split across windows.
+
+\num{4} \textbf{INT8 engines.} Two small CNNs, one for video (normal, intrusion, spark, smoke, jam) and one for audio (normal, bearing fault, impact, alarm, leak), run in INT8 in the QDQ format that TensorRT turns into a Jetson engine. All streams on the node are processed in one batch per tick, which is how 32 + 32 streams fit in a 66.7 ms (15 fps) budget. INT8 costs 1.2 points of accuracy against FP32 and is 3.6$\times$ smaller.
+
+\num{5} \textbf{Sensor fusion} turns noisy per-window predictions into trustworthy situations, in four steps:
+\begin{enumerate}
+  \item \textbf{Debounce (k-of-n):} a class must win in $k$ of the last $n$ windows with enough confidence: 3 of 5 for video (15 Hz), 2 of 3 for audio (2 Hz); the live demo uses a stricter 5 of 7 with confidence $\geq$ 0.6. One flickering frame never raises an alarm.
+  \item \textbf{Pair:} when one modality confirms, look up the other modality's latest confirmed class in the same zone within 2 s and apply the rule table (Table~\ref{tab:rules}).
+  \item \textbf{Fuse:} confidence $p = 1-(1-p_v)(1-p_a)$ (``noisy-OR''): two independent witnesses are more convincing than either alone. Example: $p_v = 0.90$, $p_a = 0.80$ gives $p = 0.98$.
+  \item \textbf{Cooldown:} the same (zone, situation) is reported at most once per 30 s, so a 20-second intrusion produces one event, not 300.
+\end{enumerate}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Video sees} & \textbf{Audio hears} & \textbf{Fused situation} & \textbf{Severity} \\
+\midrule
+spark & impact & electrical arc fault & \textcolor{bad}{critical} \\
+smoke & leak (hiss) & gas leak or fire & \textcolor{bad}{critical} \\
+smoke & alarm & fire alarm confirmed & \textcolor{bad}{critical} \\
+intrusion & alarm & safety-zone breach & \textcolor{warn}{high} \\
+jam & bearing fault & drive-train failure & \textcolor{warn}{high} \\
+jam & impact & conveyor jam collision & \textcolor{warn}{high} \\
+\bottomrule
+\end{tabular}
+\caption{Cross-modal fusion rules. A single modality alone still produces an event, at a lower severity (e.g.\ video intrusion = high, audio impact = low).}
+\label{tab:rules}
+\end{table}
+
+\num{6} \textbf{Event builder and store \& forward.} Every output, including health messages and a heartbeat every 10 s, follows one JSON schema (v1.0):
+
+\begin{keybox}\footnotesize\ttfamily
+\{"schema":"1.0", "event\_id":"jetson-orin-nx-01-00000042", "ts":1766073600.4,\\
+\ "device\_id":"jetson-orin-nx-01", "zone":"robot-cell", "source":"fused",\\
+\ "type":"electrical\_arc\_fault", "severity":"critical", "confidence":0.998,\\
+\ "model":\{"name":"preanalysis-v1","precision":"int8","runtime":"onnxruntime"\},\\
+\ "modalities":\{"video":\{"class":"spark","p":0.99\},"audio":\{"class":"impact","p":1.0\}\},\\
+\ "evidence":\{"snapshot":true,"clip\_s":4\}\}
+\end{keybox}
+
+If the uplink fails, events wait in a bounded queue (10{,}000 events / 8 MB) and are sent in order when the link returns. If the queue fills, the \emph{least severe, oldest} event is dropped first, so critical alarms survive long outages.
+
+\num{7} \textbf{FP32 shadow check.} A full-precision copy of the model re-runs a sample of batches (rotating across zones) and measures how often INT8 and FP32 agree.
+
+\num{8} \textbf{Health \& fallback controller.} Watches the shadow agreement, latency, temperature and sensor signals, and changes the node's operating mode:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{2.9cm}L{4.6cm}Y@{}}
+\toprule
+\textbf{Failure} & \textbf{Detected by} & \textbf{Reaction} \\
+\midrule
+Camera blind / frozen / saturated & brightness $<$3\% or $>$97\%; 30 identical frames & health event; audio-only operation; events flagged \code{degraded}, confidence $\times$0.85 \\
+Microphone dead / clipping & RMS $<10^{-4}$; $>$1\% clipped samples & same, video-only \\
+INT8 drift & shadow agreement $<$92\% over 200 checks & precision ladder INT8 $\rightarrow$ FP16 $\rightarrow$ FP32 \\
+Overload / heat & p95 latency $>$ budget; SoC $\geq$85\,$^\circ$C / 95\,$^\circ$C & level 1: analyse every 2nd frame; level 2: also pause lowest-priority streams; step back after 3 calm windows \\
+Network outage & failed upload & store \& forward (step 6) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Every mode change is itself an event, so the server always knows how each node is operating. In the 95-second live demo all of these fired: camera blind at 40 s, WAN outage 56--64 s, INT8$\rightarrow$FP32 at 61.8 s, thermal level 1 and 2 at 81.8 s and 84.2 s, recovered at 87.7 s; recall 100\%, nothing lost from the queue.
+
+\num{9} \textbf{Central server.} Validates every event against the schema (malformed events are rejected and counted), shows a situation board, and can pull a snapshot for heavy verification \emph{on demand} (only high and critical events attach one). Fleet operations push new models, thresholds and configuration back to the nodes.
+
+% =====================================================================
+\section{Design choices and trade-offs}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}L{3.6cm}YL{4.2cm}@{}}
+\toprule
+\textbf{Choice} & \textbf{Why} & \textbf{Trade-off accepted} \\
+\midrule
+Analyse on the edge, send events & 17{,}000$\times$ less uplink; raw footage of workers stays on site (privacy, GDPR); reaction without a round trip & Server sees only what the edge decided; snapshots on demand cover verification \\
+Hardware decode + area scaling & Frees the GPU; anti-aliasing made stressed accuracy rise from 20\% to 72\% & Decoder capacity caps streams per device \\
+Motion gate before the CNN & Most factory frames are static; skipping them saves 43--64\% compute & A very slow change could be missed; gate tuned for 94\% recall on real CCTV \\
+INT8 with one sensitive layer kept FP32 & Fastest Jetson path; accuracy within 1.2 points & 2\% of compute stays FP32 \\
+Batching all streams & One inference call per tick, better GPU use & Latency grows with stream count (still 28.6 ms p95 at 32+32) \\
+Rule-based fusion + noisy-OR & Explainable to a safety officer; needs no labelled incidents; easy to tune per site & Rules must be written per site \\
+k-of-n debounce + cooldown & Suppresses flicker; one event per situation & Adds a few hundred ms delay \\
+Shadow check on a sample & Detects drift without paying FP32 cost on every frame & Detection takes a few seconds (3 false alarms in the drift demo) \\
+Severity-aware queue eviction & Alarms survive long outages & Low-severity events may be lost \\
+One versioned event schema, health included & Server can audit every node and its claimed savings & Schema changes need a version bump \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Verification tests}
+All tests run with \code{python -m pytest -q} (about 20 s on a laptop CPU) and automatically on GitHub Actions for every commit. Current status: \textbf{48 passed}. Tests that need downloaded datasets read the committed result files, so they also run in CI without the data.
+
+\subsection{The core tests mapped to the brief}\label{sec:core}
+
+\begin{center}\small
+\rowcolors{2}{soft}{white}
+\begin{tabularx}{\linewidth}{@{}rL{6.2cm}YL{2.4cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{What it proves} & \textbf{Brief item} \\
+\midrule
+9 & \code{test\_\allowbreak{}int8\_\allowbreak{}accuracy\_\allowbreak{}delta\_\allowbreak{}within\_\allowbreak{}budget} & On unseen seeds: FP32 $\geq$85\%, INT8 loses $\leq$3 points, agreement $\geq$93\% & accuracy delta \\
+10 & \code{test\_\allowbreak{}streaming\_\allowbreak{}run\_\allowbreak{}reports\_\allowbreak{}complete\_\allowbreak{}metrics} & Harness reports FPS, p50 $\leq$ p95 $\leq$ p99 latency, RAM, gating & FPS, latency, RAM \\
+16 & \code{test\_\allowbreak{}bandwidth\_\allowbreak{}matches\_\allowbreak{}hand\_\allowbreak{}calculation} & 1080p H.265 = 3.2 Mbit/s = 1{,}036.8 GB/month, checked by hand & bandwidth \\
+19 & \code{test\_\allowbreak{}every\_\allowbreak{}assumption\_\allowbreak{}is\_\allowbreak{}sourced} & Every calculator number links to an https source & cited assumptions \\
+20 & \code{test\_\allowbreak{}js\_\allowbreak{}python\_\allowbreak{}parity} & Web calculator gives the same answers as Python on 4 scenarios & calculator \\
+22 & \code{test\_\allowbreak{}cross\_\allowbreak{}modal\_\allowbreak{}rule\_\allowbreak{}fuses\_\allowbreak{}with\_\allowbreak{}noisy\_\allowbreak{}or} & spark + impact $\rightarrow$ critical arc fault; noisy-OR maths; valid schema & sensor fusion \\
+21 & \code{test\_\allowbreak{}debouncer\_\allowbreak{}needs\_\allowbreak{}k\_\allowbreak{}of\_\allowbreak{}n} & Flicker is suppressed; low confidence never confirms & sensor fusion \\
+25 & \code{test\_\allowbreak{}precision\_\allowbreak{}ladder\_\allowbreak{}escalates\_\allowbreak{}only\_\allowbreak{}on\_\allowbreak{}drift} & No escalation at full agreement; INT8$\rightarrow$FP16$\rightarrow$FP32 on drift & fallback \\
+26 & \code{test\_\allowbreak{}load\_\allowbreak{}shedder\_\allowbreak{}degrades\_\allowbreak{}and\_\allowbreak{}recovers\_\allowbreak{}with\_\allowbreak{}hysteresis} & Overload $\rightarrow$ stride 2; recovery; heat pins level; low-priority streams shed & fallback \\
+27 & \code{test\_\allowbreak{}sensor\_\allowbreak{}health\_\allowbreak{}detects\_\allowbreak{}camera\_\allowbreak{}and\_\allowbreak{}mic\_\allowbreak{}failures} & Blind, saturated, frozen camera; dead, clipping mic & fallback \\
+29 & \code{test\_\allowbreak{}store\_\allowbreak{}and\_\allowbreak{}forward\_\allowbreak{}evicts\_\allowbreak{}least\_\allowbreak{}severe\_\allowbreak{}first} & A full buffer never drops a critical alarm & fallback \\
+30 & \code{test\_\allowbreak{}event\_\allowbreak{}contract\_\allowbreak{}validation} & Schema rejects bad severity, confidence, missing or unknown fields & event contract \\
+31 & \code{test\_\allowbreak{}edge\_\allowbreak{}to\_\allowbreak{}server\_\allowbreak{}roundtrip\_\allowbreak{}with\_\allowbreak{}outage} & Real HTTP: outage buffered, flushed in order; malformed events rejected & edge-to-server \\
+32 & \code{test\_\allowbreak{}live\_\allowbreak{}demo\_\allowbreak{}detects\_\allowbreak{}scripted\_\allowbreak{}incident\_\allowbreak{}end\_\allowbreak{}to\_\allowbreak{}end} & Full pipeline with the real INT8 models detects the scripted arc fault; $>$1000$\times$ uplink reduction & end to end \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{All 48 tests, by area}
+
+{\small
+\rowcolors{2}{soft}{white}
+\begin{longtable}{@{}rL{6.2cm}L{8.7cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{What it proves} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{What it proves} \\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Synthetic data and preprocessing} \\
+1 & \code{test\_\allowbreak{}video\_\allowbreak{}is\_\allowbreak{}bit\_\allowbreak{}reproducible} & Same seed gives identical frames; a different seed gives different ones \\
+2 & \code{test\_\allowbreak{}video\_\allowbreak{}classes\_\allowbreak{}have\_\allowbreak{}physical\_\allowbreak{}signatures} & Jam has less motion than normal; sparks saturate pixels \\
+3 & \code{test\_\allowbreak{}audio\_\allowbreak{}windows\_\allowbreak{}are\_\allowbreak{}valid} & 1 s, float32, bounded, non-silent for all 5 classes \\
+4 & \code{test\_\allowbreak{}logmel\_\allowbreak{}shape\_\allowbreak{}and\_\allowbreak{}normalisation} & 1$\times$40$\times$32 spectrogram, zero mean, unit variance \\
+5 & \code{test\_\allowbreak{}video\_\allowbreak{}tensor\_\allowbreak{}agc\_\allowbreak{}is\_\allowbreak{}exposure\_\allowbreak{}invariant} & Gain control removes a 2$\times$ under-exposure \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Models, quantization and benchmark} \\
+6--7 & \code{test\_\allowbreak{}models\_\allowbreak{}are\_\allowbreak{}valid\_\allowbreak{}onnx\_\allowbreak{}and\_\allowbreak{}output\_\allowbreak{}probabilities} & Video and audio: ONNX checker passes; FP32 and INT8 output valid probabilities \\
+8 & \code{test\_\allowbreak{}int8\_\allowbreak{}model\_\allowbreak{}is\_\allowbreak{}qdq\_\allowbreak{}and\_\allowbreak{}smaller} & INT8 graph has Q/DQ nodes (TensorRT format) and is $<$40\% of FP32 size \\
+9 & \code{test\_\allowbreak{}int8\_\allowbreak{}accuracy\_\allowbreak{}delta\_\allowbreak{}within\_\allowbreak{}budget} & INT8 within 3 points of FP32 on unseen seeds \\
+10 & \code{test\_\allowbreak{}streaming\_\allowbreak{}run\_\allowbreak{}reports\_\allowbreak{}complete\_\allowbreak{}metrics} & FPS, latency percentiles, RAM, real-time factor, gating \\
+11 & \code{test\_\allowbreak{}published\_\allowbreak{}results\_\allowbreak{}schema} & Committed results contain both precisions and accuracy blocks \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Jetson sizing and cost calculator} \\
+12 & \code{test\_\allowbreak{}utilisation\_\allowbreak{}is\_\allowbreak{}monotonic\_\allowbreak{}in\_\allowbreak{}streams} & More streams always means more utilisation \\
+13 & \code{test\_\allowbreak{}bigger\_\allowbreak{}tier\_\allowbreak{}never\_\allowbreak{}sustains\_\allowbreak{}fewer\_\allowbreak{}streams} & Nano $\leq$ NX $\leq$ AGX for every precision \\
+14 & \code{test\_\allowbreak{}int8\_\allowbreak{}sustains\_\allowbreak{}at\_\allowbreak{}least\_\allowbreak{}as\_\allowbreak{}many\_\allowbreak{}streams\_\allowbreak{}as\_\allowbreak{}fp32} & Precision ordering holds \\
+15 & \code{test\_\allowbreak{}recommendation\_\allowbreak{}is\_\allowbreak{}cheapest\_\allowbreak{}fit\_\allowbreak{}and\_\allowbreak{}scales\_\allowbreak{}out} & Cheapest fitting tier; several units when nothing fits \\
+16 & \code{test\_\allowbreak{}bandwidth\_\allowbreak{}matches\_\allowbreak{}hand\_\allowbreak{}calculation} & Bandwidth maths equals a hand calculation \\
+17 & \code{test\_\allowbreak{}default\_\allowbreak{}scenario\_\allowbreak{}cuts\_\allowbreak{}uplink\_\allowbreak{}by\_\allowbreak{}over\_\allowbreak{}99\_\allowbreak{}percent\_\allowbreak{}and\_\allowbreak{}pays\_\allowbreak{}back} & $>$99\% uplink reduction, payback $<$12 months \\
+18 & \code{test\_\allowbreak{}no\_\allowbreak{}payback\_\allowbreak{}when\_\allowbreak{}edge\_\allowbreak{}saves\_\allowbreak{}nothing} & Reports ``no payback'' instead of a fake one \\
+19 & \code{test\_\allowbreak{}every\_\allowbreak{}assumption\_\allowbreak{}is\_\allowbreak{}sourced} & Every number has an https source \\
+20 & \code{test\_\allowbreak{}js\_\allowbreak{}python\_\allowbreak{}parity} & Browser and Python calculators agree \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Sensor fusion and event contract} \\
+21 & \code{test\_\allowbreak{}debouncer\_\allowbreak{}needs\_\allowbreak{}k\_\allowbreak{}of\_\allowbreak{}n} & k-of-n confirmation; low confidence never confirms \\
+22 & \code{test\_\allowbreak{}cross\_\allowbreak{}modal\_\allowbreak{}rule\_\allowbreak{}fuses\_\allowbreak{}with\_\allowbreak{}noisy\_\allowbreak{}or} & Rule pairing and noisy-OR confidence \\
+23 & \code{test\_\allowbreak{}cooldown\_\allowbreak{}reports\_\allowbreak{}a\_\allowbreak{}persisting\_\allowbreak{}situation\_\allowbreak{}once} & A 20 s intrusion gives 1 event, not 300 \\
+24 & \code{test\_\allowbreak{}degraded\_\allowbreak{}partner\_\allowbreak{}modality\_\allowbreak{}is\_\allowbreak{}flagged\_\allowbreak{}and\_\allowbreak{}discounted} & Audio-only event flagged \code{degraded}, confidence $\times$0.85 \\
+30 & \code{test\_\allowbreak{}event\_\allowbreak{}contract\_\allowbreak{}validation} & Schema rejects malformed events \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Failure fallbacks} \\
+25 & \code{test\_\allowbreak{}precision\_\allowbreak{}ladder\_\allowbreak{}escalates\_\allowbreak{}only\_\allowbreak{}on\_\allowbreak{}drift} & Escalates on drift only \\
+26 & \code{test\_\allowbreak{}load\_\allowbreak{}shedder\_\allowbreak{}degrades\_\allowbreak{}and\_\allowbreak{}recovers\_\allowbreak{}with\_\allowbreak{}hysteresis} & Load levels with hysteresis and thermal pinning \\
+27 & \code{test\_\allowbreak{}sensor\_\allowbreak{}health\_\allowbreak{}detects\_\allowbreak{}camera\_\allowbreak{}and\_\allowbreak{}mic\_\allowbreak{}failures} & All five sensor faults detected \\
+28 & \code{test\_\allowbreak{}store\_\allowbreak{}and\_\allowbreak{}forward\_\allowbreak{}keeps\_\allowbreak{}order\_\allowbreak{}across\_\allowbreak{}outage} & Nothing lost or reordered across an outage \\
+29 & \code{test\_\allowbreak{}store\_\allowbreak{}and\_\allowbreak{}forward\_\allowbreak{}evicts\_\allowbreak{}least\_\allowbreak{}severe\_\allowbreak{}first} & Critical alarms survive a full buffer \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Edge-to-server integration and end to end} \\
+31 & \code{test\_\allowbreak{}edge\_\allowbreak{}to\_\allowbreak{}server\_\allowbreak{}roundtrip\_\allowbreak{}with\_\allowbreak{}outage} & Real HTTP round trip with an outage \\
+32 & \code{test\_\allowbreak{}live\_\allowbreak{}demo\_\allowbreak{}detects\_\allowbreak{}scripted\_\allowbreak{}incident\_\allowbreak{}end\_\allowbreak{}to\_\allowbreak{}end} & Full pipeline detects the scripted incident \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Website and browser port} \\
+33 & \code{test\_\allowbreak{}web\_\allowbreak{}ui\_\allowbreak{}renders\_\allowbreak{}without\_\allowbreak{}errors} & Calculator page loads in headless Chromium and recomputes \\
+34 & \code{test\_\allowbreak{}js\_\allowbreak{}preprocessing\_\allowbreak{}matches\_\allowbreak{}python} & Browser preprocessing equals Python ($\leq10^{-4}$ video, $\leq$2$\times10^{-3}$ log-mel) \\
+35 & \code{test\_\allowbreak{}js\_\allowbreak{}port\_\allowbreak{}accuracy\_\allowbreak{}with\_\allowbreak{}real\_\allowbreak{}models} & Browser pipeline with the real models: video $\geq$90\%, audio $\geq$95\% \\
+36 & \code{test\_\allowbreak{}site\_\allowbreak{}sources\_\allowbreak{}present} & Website sources wired (page, live demo, worker) \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Real public data: tools and metrics} \\
+37 & \code{test\_\allowbreak{}auroc\_\allowbreak{}and\_\allowbreak{}pauc\_\allowbreak{}match\_\allowbreak{}brute\_\allowbreak{}force} & AUROC and pAUC equal brute-force pair counting \\
+38 & \code{test\_\allowbreak{}tap\_\allowbreak{}exposes\_\allowbreak{}intermediate\_\allowbreak{}and\_\allowbreak{}prunes} & Feature tap exposes inner layers and removes the head \\
+39 & \code{test\_\allowbreak{}autoencoder\_\allowbreak{}learns\_\allowbreak{}and\_\allowbreak{}exports\_\allowbreak{}identically} & Autoencoder learns; ONNX export equals numpy \\
+40 & \code{test\_\allowbreak{}yamnet\_\allowbreak{}frontend\_\allowbreak{}shapes\_\allowbreak{}and\_\allowbreak{}mel\_\allowbreak{}matrix} & YAMNet front-end matches the reference design \\
+41 & \code{test\_\allowbreak{}dcase\_\allowbreak{}logmel\_\allowbreak{}matches\_\allowbreak{}librosa} & DCASE features match librosa within 0.05 dB \\
+42 & \code{test\_\allowbreak{}coreset\_\allowbreak{}is\_\allowbreak{}farthest\_\allowbreak{}point\_\allowbreak{}and\_\allowbreak{}patch\_\allowbreak{}features\_\allowbreak{}shape} & PatchCore coreset covers data better than random \\
+46 & \code{test\_\allowbreak{}pauc\_\allowbreak{}is\_\allowbreak{}the\_\allowbreak{}official\_\allowbreak{}dcase\_\allowbreak{}definition} & pAUC equals scikit-learn's official definition \\
+47 & \code{test\_\allowbreak{}gauss\_\allowbreak{}detector\_\allowbreak{}catches\_\allowbreak{}steady\_\allowbreak{}and\_\allowbreak{}transient\_\allowbreak{}faults} & Detector catches a spectral shift and a 20 ms click \\
+\multicolumn{3}{@{}l}{\cellcolor{white}\sffamily\bfseries\color{accent}Real public data: results} \\
+43 & \code{test\_\allowbreak{}real\_\allowbreak{}results\_\allowbreak{}int8\_\allowbreak{}within\_\allowbreak{}budget} & INT8 within 2 points of FP32 on MVTec AD, D-Fire, CCTV, ESC-50 \\
+44 & \code{test\_\allowbreak{}real\_\allowbreak{}results\_\allowbreak{}machine\_\allowbreak{}sound\_\allowbreak{}and\_\allowbreak{}motion\_\allowbreak{}gate} & Motion gate on real CCTV: AUROC $>$0.9, recall $>$90\%, skips $>$20\% \\
+45 & \code{test\_\allowbreak{}mixed\_\allowbreak{}precision\_\allowbreak{}rescues\_\allowbreak{}depthwise\_\allowbreak{}audio\_\allowbreak{}cnn} & Plain INT8 collapses YAMNet; mixed precision restores cosine $\geq$0.98 \\
+48 & \code{test\_\allowbreak{}real\_\allowbreak{}results\_\allowbreak{}beat\_\allowbreak{}published\_\allowbreak{}baselines} & Beats the DCASE baseline (6/6 machines) and human listeners on ESC-50 \\
+\bottomrule
+\end{longtable}}
+
+\subsection{How to run}
+\begin{keybox}\small
+\code{pip install -r requirements.txt}\\
+\code{python -m pytest -q} \hfill \textit{all 48 tests, about 20 s}\\
+\code{python -m pytest -q tests/test\_fusion\_fallback\_uplink.py} \hfill \textit{only the architecture tests}\\
+\code{python -m jetson\_sim demo} \hfill \textit{the live edge-to-server demo, http://127.0.0.1:8765/\#live}
+\end{keybox}
+The browser tests (20, 33--35) need Node.js, Playwright or the \code{onnxruntime-node} package and are skipped automatically when those are missing (for example, test 35 without \code{npm install --prefix site}); all others run on any machine with Python.
+
+\end{document}
