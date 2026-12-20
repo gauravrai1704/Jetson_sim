@@ -128,8 +128,8 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | Interactive Jetson sizing + bandwidth/cost calculator, 3 tiers, cited assumptions | `web/index.html` (+ `web/calc.js`), `jetson_sim/calculator.py`, `jetson_sim/assumptions.json` |
 | Edge-to-server sensor-fusion architecture diagram | `web/architecture.svg`, `docs/ARCHITECTURE.md` |
 | ≥ 10 verification tests | `tests/`: 48 tests, mapped in `docs/VERIFICATION.md` |
-| 3–4-page technical report (capability matrix, failure fallbacks) | `report/report.pdf` |
-| 5–7 slides | `slides/slides.pdf` |
+| 3–4-page technical report (capability matrix, failure fallbacks) | `overleaf/report.pdf` (LaTeX source alongside) |
+| 5–7 slides | `overleaf/slides.pdf`, `overleaf/slides.pptx` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
 | In-depth technical handbook (concepts, design, results, Q&A), LaTeX | [`docs/handbook/handbook.pdf`](docs/handbook/handbook.pdf) |
 | Report and slides as LaTeX (Overleaf-ready), plus `.pptx` with speaker notes | [`overleaf/`](overleaf/) |
