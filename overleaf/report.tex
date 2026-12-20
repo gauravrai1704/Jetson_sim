@@ -1,0 +1,246 @@
+% Jetson Quantized Stream Profiler & Bandwidth Sim -- Technical Report (4 pages)
+% Overleaf: upload the whole folder, set report.tex as main document, compiler pdfLaTeX.
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=1.7cm,top=1.5cm,bottom=1.6cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont={bf,sf},skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage{textcomp}
+\providecommand{\euro}{\texteuro}
+\graphicspath{{figures/}}
+
+\definecolor{ink}{HTML}{14213D}
+\definecolor{accent}{HTML}{1F6FEB}
+\definecolor{good}{HTML}{2E7D32}
+\definecolor{warn}{HTML}{B26A00}
+\definecolor{soft}{HTML}{F3F6FA}
+
+\titleformat{\section}{\sffamily\bfseries\large\color{ink}}{\color{accent}\thesection}{0.6em}{}
+\titleformat{\subsection}{\sffamily\bfseries\normalsize\color{ink}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parskip}{2.5pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.12}
+\newcommand{\ok}{\textcolor{good}{\textbf{\checkmark}}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\sffamily\scriptsize\color{gray}GIZ AI Innovation Challenge 2027 · Challenge V · Gaurav Rai}
+\fancyfoot[R]{\sffamily\scriptsize\color{gray}\thepage\,/\,4}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+{\sffamily
+{\color{accent}\small\bfseries CHALLENGE V · EDGE AI FOR SITUATION ANALYSIS}\\[2pt]
+{\color{ink}\LARGE\bfseries Jetson Quantized Stream Profiler \& Bandwidth Sim}\\[3pt]
+{\normalsize Technical report \quad·\quad Gaurav Rai \quad·\quad December 2026 \quad·\quad
+\href{https://github.com/gauravrai1704/Jetson_sim}{\color{accent}github.com/gauravrai1704/Jetson\_sim}}}
+\vspace{4pt}
+
+\noindent\colorbox{soft}{\parbox{\dimexpr\linewidth-2\fboxsep}{\small
+\textbf{Summary.} A German robotics SME wants to understand what is happening on a factory floor from many cameras and microphones, without shipping every raw stream to a cloud GPU. We built a working tool kit that answers three questions with measured numbers: \emph{does INT8 quantization keep the models accurate?} (yes: within 1.2 points on our models and $\leq$\,1.3 points on five public datasets), \emph{which Jetson do I need?} (an Orin Nano handles 16 camera streams at 1080p15; the video decoder, not the AI, is the limit), and \emph{what does it save?} (25.9\,Mbit/s of video becomes 1.5\,kbit/s of events; \euro1{,}263 $\rightarrow$ \euro65 per month for 8 cameras + 8 microphones). Four fallbacks keep the system safe when sensors, models or links fail, and 48 automated tests check every claim. On real public data the same recipe beats two published baselines.}}
+
+% ---------------------------------------------------------------- 1
+\section{The problem}
+Robots and workers share the floor. To spot a person entering a robot cell, sparks, smoke, a jammed conveyor or a failing bearing, an SME would normally stream video and audio to a server. That is expensive (bandwidth, cloud GPUs, storage), slow (round trips) and a privacy risk (raw footage leaves the site). The alternative is to run the AI \emph{on the edge}, on an NVIDIA Jetson next to the sensors, and send only small \emph{events} (``robot-cell: safety-zone breach, 0.93 confidence''). Edge AI raises three practical questions, which shape our deliverables:
+\begin{enumerate}
+  \item \textbf{Accuracy.} Jetsons are fastest in INT8 (8-bit integers). Does shrinking the model from 32-bit floats lose accuracy?
+  \item \textbf{Sizing.} How many streams fit on an Orin Nano, NX or AGX, and what limits them?
+  \item \textbf{Value and safety.} How much bandwidth and money is saved, and what happens when a camera, the model or the network fails?
+\end{enumerate}
+
+% ---------------------------------------------------------------- 2
+\section{Our solution at a glance}
+Figure~\ref{fig:arch} shows the pipeline. Each camera stream is decoded by the Jetson's hardware decoder (NVDEC), shrunk to 96$\times$96, normalised (automatic gain control) and given \emph{motion channels} (the difference to the previous frame). A cheap \emph{motion gate} skips frames where nothing moves. Microphone audio is cut into 1-second log-mel spectrograms. Batched INT8 CNNs classify both. A \emph{fusion} stage confirms detections over several windows, combines video and audio evidence, and emits compact JSON events. A health controller watches everything and switches to safer modes when something breaks. Only events (about 314 bytes each) and occasional snapshots go to the central server.
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, node distance=4mm and 5mm,
+  box/.style={draw=ink!70,rounded corners=2pt,fill=white,align=center,minimum height=8mm,inner sep=3pt,text width=22mm},
+  hl/.style={box,fill=accent!10,draw=accent},
+  ar/.style={-{Stealth[length=2mm]},thick,draw=ink!70}]
+  \node[box,text width=16mm] (cam) {IP camera\\1080p H.265};
+  \node[box,text width=16mm,below=9mm of cam] (mic) {Microphone\\16\,kHz};
+  \node[box,right=of cam] (dec) {NVDEC decode\\resize 96$\times$96};
+  \node[box,right=of dec] (pre) {AGC + motion\\channels + gate};
+  \node[box,right=of mic] (afe) {1\,s log-mel\\0.5\,s hop};
+  \node[hl,right=of pre,yshift=-8.5mm] (eng) {INT8 CNNs\\batched N streams};
+  \node[box,right=of eng] (fus) {Fusion: k-of-n,\\rules, noisy-OR};
+  \node[box,right=of fus,text width=18mm] (ev) {JSON events\\store \& forward};
+  \node[box,below=7mm of eng,xshift=-6mm] (sh) {FP32 shadow\\check};
+  \node[box,below=7mm of fus,text width=25mm,xshift=4mm] (hc) {Health \& fallback\\controller};
+  \node[box,right=12mm of ev,text width=23mm,fill=good!8,draw=good] (srv) {Central server\\ingest API +\\situation board};
+  \draw[ar] (cam)--(dec); \draw[ar] (dec)--(pre); \draw[ar] (pre.east)-|($(eng.north)+(-3mm,0)$);
+  \draw[ar] (mic)--(afe); \draw[ar] (afe.east)-|($(eng.south)+(-8mm,0)$);
+  \draw[ar] (eng)--(fus); \draw[ar] (fus)--(ev);
+  \draw[ar,<->] ($(eng.south)+(-2mm,0)$)--($(sh.north)+(4mm,0)$); \draw[ar] (sh)--(hc);
+  \draw[ar,dashed] (hc.north)--(fus.south);
+  \draw[ar,draw=good] (ev)--node[above,font=\sffamily\tiny,align=center]{events\\kbit/s}(srv);
+  \begin{scope}[on background layer]
+    \node[draw=accent,dashed,rounded corners,fill=soft,fit=(dec)(pre)(afe)(eng)(fus)(ev)(sh)(hc),inner sep=3mm,label={[font=\sffamily\bfseries\scriptsize,anchor=south west]north west:Jetson Orin edge node}] {};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Edge-to-server architecture. Raw video and audio stay on the Jetson; only events leave the site.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Tech stack.} Python 3 and numpy for data, models and fusion; \textbf{ONNX} as the model format; \textbf{ONNX Runtime} for static INT8 quantization (QDQ format, per-channel weights) and CPU benchmarking; the same QDQ graph is the input TensorRT builds an INT8 engine from on a Jetson. The calculator runs in the browser (plain JavaScript) and in Python, kept identical by a parity test; \textbf{ONNX Runtime Web} (WebAssembly) runs the real INT8 models live on the project website. The server uses only the Python standard library. Tests use pytest and run on GitHub Actions on every commit.
+
+% ---------------------------------------------------------------- 3
+\section{What we built and how}
+\subsection{Synthetic industrial data and models}
+The brief allows only synthetic or public data, so we wrote generators for an industrial scene: 5 video classes (normal, person intruding into a zone, sparks, smoke, conveyor jam) and 5 audio classes (normal, bearing fault, impact, alarm, gas leak hiss). Every clip is seeded, so results are reproducible. A \emph{stressed} test set adds noise, blur, low light and camera shake (video) and 0\,dB machine noise (audio). The models are small CNNs (video: 208k parameters, 0.13 GFLOPs per frame). Their convolution filters are fixed random features and only the last layer is trained, which keeps training to seconds on a CPU while still giving realistic INT8 behaviour.
+
+\subsection{Making INT8 work}
+Our first INT8 model lost 17 points. We treated this as an engineering problem, not a fact of life (Table~\ref{tab:int8}). Calibration with plain min/max ranges was hurt by rare extreme values; switching to percentile ranges recovered most of it. A per-layer sensitivity sweep then showed that the \emph{first} convolution (which sees raw pixels) carries almost all the remaining error, so we keep that one layer in FP32. The final model is 3.6$\times$ smaller (835\,$\rightarrow$\,232\,kB) and only 1.2 points less accurate.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Video model variant (held-out seed) & Accuracy & Agreement with FP32 & Gap to FP32 \\
+\midrule
+FP32 reference & 97.6\% & -- & -- \\
+INT8, min/max calibration & 79.2\% & 78.3\% & $-17.2$ \\
+INT8, percentile calibration & 91.0\% & 90.2\% & $-5.4$ \\
+\rowcolor{accent!8} INT8, percentile + first layer FP32 (shipped) & 96.4\% & 97.4\% & $-1.2$ \\
+\bottomrule
+\end{tabular}
+\caption{Recovering INT8 accuracy step by step.}
+\label{tab:int8}
+\end{table}
+
+\subsection{Benchmark harness}
+\code{python -m jetson\_sim bench} runs 1 to 32 concurrent camera + microphone streams, in FP32 and INT8, through the full pipeline. It reports aggregate frames per second, per-tick latency (p50/p95/p99), peak RAM and accuracy delta, and writes JSON/CSV. Latencies are compared with the 66.7\,ms budget of a 15\,fps camera.
+
+\subsection{Jetson sizing and cost calculator}
+The calculator (web page and Python) estimates streams per device from three limits and reports the tightest one: \textbf{compute} (model GFLOPs $\times$ fps vs.\ effective TOPS), \textbf{memory bandwidth} and \textbf{video decode} (NVDEC capacity). Datasheet TOPS assume sparsity and perfect use, so we halve them for dense models and apply realistic efficiencies (30\% for INT8, 35\% FP16, 45\% FP32) and keep 25\% headroom. Cost compares two paths: \emph{raw} (H.265 at 3.2\,Mbit/s + Opus audio to cloud GPUs and storage) and \emph{edge} (events + 20\% with a snapshot + heartbeats, Jetson energy and amortised price). All 40+ numbers live in one file, each with a source link (17 sources: NVIDIA datasheets, Ultralytics, AWS and Eurostat pricing, RFC 6716, \dots); a test fails if any number lacks a source, and every price is editable.
+
+\subsection{Fusion and the event contract}
+Single frames are noisy, so a detection must be seen in \emph{k of n} consecutive windows (e.g.\ 3 of 5 for video) before it counts. Video and audio are then paired by a rule table (e.g.\ \emph{sparks} on camera + an \emph{impact} sound $\rightarrow$ ``electrical arc fault, critical''), and confidences are combined with a noisy-OR, $p = 1-(1-p_v)(1-p_a)$: two independent witnesses are more convincing than one. A 30-second cooldown stops repeated alerts. Every event follows one JSON schema (time, device, zone, type, severity, confidence, evidence), validated by tests.
+
+% ---------------------------------------------------------------- 4
+\section{Results on synthetic data}
+\textbf{Accuracy} (Figure~\ref{fig:acc}, left). INT8 stays within 1.2 points of FP32 for video and 0.7 for audio, on clean and stressed inputs. The stressed video score (72\%) was 20\% before we added gain control, an anti-aliasing filter and augmentation.
+
+\textbf{Speed and scaling} (Figure~\ref{fig:acc}, right; 4-vCPU Intel Xeon, no GPU). Throughput grows from 741 frames/s (1+1 streams, INT8) to 1{,}513 frames/s at 32+32 streams, with p95 latency of 28.6\,ms, well inside the 66.7\,ms budget. INT8 is up to 1.59$\times$ faster than FP32 on inference. Turning on the motion gate skips 64\% of frames and raises throughput to 2{,}548 frames/s. Peak RAM stays under 200\,MB. These CPU numbers prove the pipeline scales; the Jetson numbers come from the calculator.
+
+\begin{figure}[h]
+\centering
+\includegraphics[height=4.5cm]{accuracy.png}\hfill
+\includegraphics[height=4.5cm]{throughput_latency.png}
+\caption{Left: FP32 vs INT8 accuracy. Right: throughput and latency as streams are added (CPU host).}
+\label{fig:acc}
+\end{figure}
+
+\textbf{Bandwidth and cost} (default site: 8 cameras + 8 microphones, cloud prices). Uplink drops from 25.9\,Mbit/s to 1.5\,kbit/s (about 17{,}000$\times$ less), monthly data from 8.4\,TB to 0.5\,GB, and monthly cost from \euro1{,}263 to \euro65. The Jetson pays for itself in about 6 days; the 3-year cost is \euro45.5k vs \euro2.6k. Even on a free factory LAN with an on-site GPU server, edge still saves \euro779 per month.
+
+% ---------------------------------------------------------------- 5
+\section{Capability matrix}
+Table~\ref{tab:cap} answers ``which Jetson?'' for common workloads at 1080p, 15\,fps and $\leq$\,75\% utilisation. The key finding: for light models the \textbf{hardware video decoder} is the bottleneck, not the AI. Buying a bigger GPU only helps once the model is heavy enough to make compute the limit (YOLOv8m, or any FP32 model).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcccl@{}}
+\toprule
+& \textbf{Orin Nano 8GB} & \textbf{Orin NX 16GB} & \textbf{AGX Orin 64GB} & \\
+Workload, 1080p15 streams & (Super, 67 TOPS) & (Super, 157 TOPS) & (275 TOPS) & \textbf{Limit} \\
+\midrule
+Our pre-analysis CNN, INT8 & 16 & 27 & 33 & decode \\
+YOLOv8n detector, INT8 & 16 & 27 & 33 & decode \\
+YOLOv8n detector, FP32 & 5 & 6 & 13 & compute \\
+YOLOv8m detector, INT8 & 6 & 14 & 26 & compute \\
+\midrule
+Effective INT8 TFLOP/s & 10.1 & 23.6 & 41.3 & \\
+RAM / power / price & 8\,GB / 7--25\,W / \$249 & 16\,GB / 10--40\,W / \$699 & 64\,GB / 15--60\,W / \$1{,}999 & \\
+\bottomrule
+\end{tabular*}
+\caption{Streams per device (calculator, cited assumptions). Recommendation: Orin Nano for up to 16 cameras with light models; NX or AGX when using heavier detectors or more cameras.}
+\label{tab:cap}
+\end{table}
+
+% ---------------------------------------------------------------- 6
+\section{Failure fallbacks}
+An edge system must fail \emph{safely and visibly}. Table~\ref{tab:fb} lists what we detect and how the system reacts; every row is covered by a test and shown in the 95-second live demo (Figure~\ref{fig:demo}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}@{}}
+\toprule
+\textbf{Failure} & \textbf{How we detect it} & \textbf{What the system does} & \textbf{In the demo} \\
+\midrule
+Camera blind, frozen or saturated & Frame brightness $<$3\% or $>$97\%; identical frames for 30 ticks & Raise a health event; continue with audio only; events marked \emph{degraded}, confidence $\times$0.85 & blind at 40\,s, audio carries on \\
+Microphone dead or clipping & RMS $<10^{-4}$; $>$1\% clipped samples & Same, video only & covered by tests \\
+INT8 model drifts & An FP32 ``shadow'' re-checks a sample; agreement $<$92\% over 200 checks & Precision ladder: INT8 $\rightarrow$ FP16 $\rightarrow$ FP32 & INT8$\rightarrow$FP32 at 61.8\,s \\
+Overload or overheating & p95 latency $>$ budget; temperature $\geq$85\,$^\circ$C / 95\,$^\circ$C & Level 1: analyse every 2nd frame; level 2: also pause low-priority streams; step back only after 3 calm windows (hysteresis) & L1 81.8\,s, L2 84.2\,s, recovered 87.7\,s \\
+Network outage & Upload fails & Store and forward: bounded queue, evicts least severe and oldest first, so alarms survive & WAN down: queue max 5, 0 lost \\
+\bottomrule
+\end{tabularx}
+\caption{Failure fallbacks.}
+\label{tab:fb}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.82\linewidth]{demo_timeline.png}
+\caption{Live demo timeline: 4 zones, 35 events, 4 fused situations, all injected faults handled.}
+\label{fig:demo}
+\end{figure}
+
+In the demo, all injected incidents were caught (recall 100\%), with precision 87\% outside the drift window. During the injected model drift, 3 false alarms got through before the shadow check switched to FP32; we report them rather than hide them, because that delay is the honest cost of a sampled check. The whole demo sent 11.1\,kB instead of 154\,MB of raw media.
+
+% ---------------------------------------------------------------- 7
+\section{Validation on real public data}
+Synthetic data proves the plumbing; judges rightly ask whether it works on real sensors. We applied the same recipe (pretrained or classic feature extractor, INT8 quantization chosen \emph{without labels}, light head) to five public datasets that match the factory setting. Data is downloaded by a script and never redistributed.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}Xlcccl@{}}
+\toprule
+\textbf{Dataset (sensor)} & \textbf{Metric} & \textbf{FP32} & \textbf{INT8} & $\boldsymbol\Delta$ & \textbf{Published reference} \\
+\midrule
+MIMII + ToyADMOS (machine sound), autoencoder & AUC & 0.703 & 0.702 & $-0.1$ & 0.735 official DCASE baseline \\
+\rowcolor{good!8} MIMII + ToyADMOS, our edge detector & AUC & 0.821 & -- & -- & 0.735 \ok\ beaten on 6/6 machines \\
+MVTec AD (inspection camera) & AUROC & 0.961 & 0.948 & $-1.3$ & 0.991 PatchCore (6$\times$ larger net) \\
+D-Fire (fire/smoke camera) & AUROC & 0.909 & 0.907 & $-0.2$ & -- \\
+Industrial CCTV (person in zone) & AUROC & 0.983 & 0.983 & $-0.0$ & -- \\
+\rowcolor{good!8} ESC-50 (50 sound classes) & accuracy & 0.859 & 0.852 & $-0.7$ & 0.813 human listeners \ok \\
+\bottomrule
+\end{tabularx}
+\caption{Real-data results. INT8 costs at most 1.3 points everywhere.}
+\label{tab:real}
+\end{table}
+
+\textbf{Highlights.} (1) For machine-fault sound, a tiny per-machine statistical model (no neural network, 0.5\,ms per clip) beats the official DCASE 2020 baseline on all six machine types (AUC 0.821 vs 0.735, pAUC 0.655 vs 0.597), measured on a separate confirmation set so we did not tune on the test data. (2) On ESC-50 our quantized YAMNet pipeline (85.2\%) beats human listeners (81.3\%). Plain INT8 YAMNet collapsed to 2.6\%; an automatic mixed-precision search keeps 8 of 28 layers in FP32 and recovers it. (3) On real factory CCTV the motion gate skips 43\% of frames with 94\% recall of activity. \emph{Honest limits:} we do not beat the state of the art on MVTec AD (PatchCore uses a 69M-parameter backbone vs our 11.7M), and INT8 YAMNet is not faster on a CPU, so we do not claim a speed-up there.
+
+% ---------------------------------------------------------------- 8
+\section{Verification, limitations and next steps}
+\textbf{48 automated tests} run on every commit. They cover the generators, INT8 accuracy and size, benchmark output, the calculator (every assumption cited, Python and JavaScript give identical answers, the bottleneck logic), the event schema, fusion rules, all four fallbacks, the server API, the demo end to end, and real-data checks (our pAUC equals scikit-learn's official definition; the real-data results still beat the references).
+
+\textbf{Limitations.} (1) Throughput was measured on a cloud CPU, not on a Jetson; the Jetson numbers are model-based estimates with cited, editable assumptions and conservative efficiency factors. (2) Synthetic scenes are simpler than real factories, which is why we added the real-data track. (3) Fusion rules are hand-written and should be tuned per site.
+
+\textbf{Next steps.} Build TensorRT engines from our QDQ models on an Orin Nano and replace the estimated efficiency factors with measured ones; run a two-week pilot on one production line; add a privacy filter that blurs people in the snapshots that are sent.
+
+\vspace{2pt}
+{\footnotesize\color{gray}\textbf{Reproduce:} \code{pip install -r requirements.txt; python -m jetson\_sim all; pytest}. Main sources: NVIDIA Jetson Orin datasheets and JetPack 6.2 Super-mode blog; Ultralytics YOLOv8 FLOPs; ONNX Runtime and TensorRT quantization docs; AWS EC2/S3 and Eurostat price pages; Koizumi et al., DCASE 2020 Task 2; Bergmann et al., MVTec AD (CVPR 2019); Roth et al., PatchCore (CVPR 2022); Piczak, ESC-50 (ACM MM 2015). Full list with links in \code{jetson\_sim/assumptions.json}.}
+
+\end{document}

@@ -1,0 +1,254 @@
+% Jetson Quantized Stream Profiler & Bandwidth Sim -- 7 slides (16:9)
+% Overleaf: set slides.tex as main document, compiler pdfLaTeX.
+\documentclass[aspectratio=169,10pt,xcolor=table]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,array,tabularx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage{textcomp}
+\providecommand{\euro}{\texteuro}
+\graphicspath{{figures/}}
+
+\definecolor{ink}{HTML}{14213D}
+\definecolor{accent}{HTML}{1F6FEB}
+\definecolor{good}{HTML}{2E7D32}
+\definecolor{warn}{HTML}{B26A00}
+\definecolor{bad}{HTML}{C62828}
+\definecolor{soft}{HTML}{F3F6FA}
+\definecolor{mid}{HTML}{5B6475}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{frametitle}{fg=ink,bg=white}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{frametitle}{\vspace{6pt}\insertframetitle\par\vspace{-1pt}{\color{accent}\rule{1.6cm}{2pt}}}
+\setbeamertemplate{itemize item}{\color{accent}\raisebox{1pt}{\scriptsize$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\color{mid}--}
+\setbeamertemplate{footline}{\hspace{0.4cm}{\color{mid}\tiny Jetson Quantized Stream Profiler \& Bandwidth Sim \quad·\quad GIZ AI Innovation Challenge 2027, Challenge V}\hfill{\color{mid}\tiny\insertframenumber\,/\,\inserttotalframenumber}\hspace{0.4cm}\vspace{0.25cm}}
+\setlength{\leftmargini}{1.1em}
+
+% a big-number card
+\newcommand{\card}[4][accent]{%
+  \begin{tikzpicture}\node[fill=#1!8,draw=#1!60,rounded corners=3pt,text width=#2,align=center,inner sep=5pt]{%
+  {\color{#1}\Large\bfseries #3}\\[1pt]{\centering\scriptsize #4\par}};\end{tikzpicture}}
+\newcommand{\badge}[1]{\tikz[baseline=(t.base)]\node[fill=accent,text=white,rounded corners=2pt,inner sep=2pt,font=\tiny\bfseries](t){#1};}
+\newcommand{\badgeg}[1]{\tikz[baseline=(t.base)]\node[fill=good,text=white,rounded corners=2pt,inner sep=2pt,font=\tiny\bfseries](t){#1};}
+
+\begin{document}
+
+% ================================================================ 1 TITLE
+{\setbeamertemplate{footline}{}
+\begin{frame}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[ink] (current page.north west) rectangle (current page.south east);
+  \fill[accent] ([yshift=2.1cm]current page.south west) rectangle ([yshift=2.0cm]current page.south east);
+\end{tikzpicture}
+\vspace{0.6cm}
+{\color{accent!60}\small\bfseries GIZ AI INNOVATION CHALLENGE 2027 \quad·\quad CHALLENGE V: EDGE AI FOR SITUATION ANALYSIS}\\[10pt]
+{\color{white}\fontsize{26}{30}\selectfont\bfseries Jetson Quantized Stream\\[2pt] Profiler \& Bandwidth Sim}\\[10pt]
+{\color{white!80}\normalsize Understand the factory floor from many cameras and microphones,\\on a small edge computer, and send only what matters.}\\[18pt]
+\begin{columns}[T]
+\column{0.24\textwidth}{\color{white}\Large\bfseries 1.2 pts}\\{\color{white!70}\scriptsize accuracy cost of INT8}
+\column{0.24\textwidth}{\color{white}\Large\bfseries 16 cams}\\{\color{white!70}\scriptsize on a \$249 Orin Nano}
+\column{0.24\textwidth}{\color{white}\Large\bfseries \euro1{,}263$\to$\euro65}\\{\color{white!70}\scriptsize per month, 8 cams + 8 mics}
+\column{0.24\textwidth}{\color{white}\Large\bfseries 2 baselines}\\{\color{white!70}\scriptsize beaten on real public data}
+\end{columns}
+\vfill
+{\color{white}\small\bfseries Gaurav Rai}\hfill{\color{white!70}\scriptsize github.com/gauravrai1704/Jetson\_sim \quad·\quad 21 December 2026}
+\end{frame}}
+
+% ================================================================ 2 PROBLEM
+\begin{frame}{The problem: too much raw video, too little insight}
+\begin{columns}[T]
+\column{0.53\textwidth}
+\small
+A robotics SME wants to know \textbf{what is happening on the floor}: a person in a robot cell, sparks, smoke, a jammed conveyor, a failing bearing.
+\vspace{6pt}
+\begin{itemize}\setlength\itemsep{5pt}
+  \item \textbf{Today:} stream every camera and microphone to a cloud GPU.
+  \item That is \textbf{expensive} (8 cameras $\approx$ 26\,Mbit/s, 8\,TB a month), \textbf{slow} (round trips) and a \textbf{privacy risk} (raw footage leaves the site).
+  \item \textbf{Better:} run the AI \emph{on site} on an NVIDIA Jetson and send only short \emph{events}: \\{\scriptsize\ttfamily ``robot-cell · zone breach · 0.93''}
+\end{itemize}
+\column{0.44\textwidth}
+\vspace{2pt}
+{\small\bfseries Edge AI raises three questions:}\\[6pt]
+\card{0.92\textwidth}{1\; Accuracy}{Jetsons are fastest in 8-bit (INT8). Does shrinking the model break it?}\\[4pt]
+\card[warn]{0.92\textwidth}{2\; Sizing}{Nano, NX or AGX? How many streams fit, and what limits them?}\\[4pt]
+\card[good]{0.92\textwidth}{3\; Value \& safety}{What do we save? What if a camera, the model or the network fails?}
+\end{columns}
+\end{frame}
+
+% ================================================================ 3 SOLUTION
+\begin{frame}{Our solution: AI on the edge, only events to the server}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, node distance=4mm and 5mm,
+  box/.style={draw=ink!70,rounded corners=2pt,fill=white,align=center,minimum height=9mm,inner sep=3pt,text width=21mm},
+  hl/.style={box,fill=accent!12,draw=accent},
+  ar/.style={-{Stealth[length=2mm]},thick,draw=ink!70},
+  lab/.style={font=\sffamily\tiny,text=mid,align=center}]
+  \node[box,text width=15mm] (cam) {Camera\\1080p video};
+  \node[box,text width=15mm,below=11mm of cam] (mic) {Microphone\\16\,kHz audio};
+  \node[box,right=of cam] (dec) {Hardware decode\\shrink to 96$\times$96};
+  \node[box,right=of dec] (pre) {Normalise light,\\add motion, skip\\still frames};
+  \node[box,right=of mic] (afe) {Sound $\to$ 1\,s\\spectrogram};
+  \node[hl,right=of pre,yshift=-10mm,text width=20mm] (eng) {\textbf{INT8 AI models}\\many streams\\in one batch};
+  \node[box,right=of eng] (fus) {\textbf{Fusion}\\confirm over time,\\video + audio};
+  \node[box,right=of fus,text width=17mm] (ev) {Small JSON\\events\\(314 bytes)};
+  \node[box,below=7mm of eng,xshift=-5mm,text width=19mm] (sh) {FP32 ``shadow''\\double-check};
+  \node[box,below=7mm of fus,text width=24mm,xshift=4mm] (hc) {Health \& fallback\\controller};
+  \node[box,right=11mm of ev,text width=19mm,fill=good!10,draw=good] (srv) {Central server\\dashboard};
+  \draw[ar] (cam)--(dec); \draw[ar] (dec)--(pre); \draw[ar] (pre.east)-|($(eng.north)+(-3mm,0)$);
+  \draw[ar] (mic)--(afe); \draw[ar] (afe.east)-|($(eng.south)+(-8mm,0)$);
+  \draw[ar] (eng)--(fus); \draw[ar] (fus)--(ev);
+  \draw[ar,<->] ($(eng.south)+(-1mm,0)$)--($(sh.north)+(4mm,0)$); \draw[ar] (sh)--(hc);
+  \draw[ar,dashed] (hc.north)--(fus.south);
+  \draw[ar,draw=good,line width=1.2pt] (ev)--node[above,lab]{kbit/s}(srv);
+  \begin{scope}[on background layer]
+    \node[draw=accent,dashed,rounded corners,fill=soft,fit=(dec)(pre)(afe)(eng)(fus)(ev)(sh)(hc),inner sep=3mm,label={[font=\sffamily\bfseries\scriptsize,text=accent,anchor=south west]north west:NVIDIA Jetson Orin (on site)}] {};
+  \end{scope}
+\end{tikzpicture}}
+
+\vspace{8pt}
+{\small\bfseries Raw video and audio never leave the site. Only events travel.}\\[6pt]
+\begin{columns}[T]
+\column{0.32\textwidth}
+\card{0.9\textwidth}{Models}{Python + numpy $\to$ \textbf{ONNX}; INT8 via \textbf{ONNX Runtime} (QDQ, per-channel): the format \textbf{TensorRT} uses on Jetson}
+\column{0.32\textwidth}
+\card[warn]{0.9\textwidth}{Calculator \& web}{JavaScript + Python, kept identical by a test; \textbf{ONNX Runtime Web} runs the real INT8 models in the browser}
+\column{0.32\textwidth}
+\card[good]{0.9\textwidth}{Quality}{48 \textbf{pytest} tests on \textbf{GitHub Actions}; every assumption has a source link; public GitHub Pages site}
+\end{columns}
+\end{frame}
+
+% ================================================================ 4 FEATURES
+\begin{frame}{What we built: every deliverable, working end to end}
+\begin{columns}[T]
+\column{0.49\textwidth}\small
+\begin{itemize}\setlength\itemsep{4pt}
+  \item[\badge{1}] \textbf{Benchmark harness} on synthetic factory video + audio: FPS, latency p50/p95/p99, RAM, FP32 vs INT8 accuracy, 1 to 32 streams.
+  \item[\badge{2}] \textbf{Jetson sizing \& cost calculator} (Nano / NX / AGX): finds the real bottleneck (compute, memory or video decode); 17 cited sources, all prices editable.
+  \item[\badge{3}] \textbf{Sensor-fusion architecture}: confirm over several frames, pair video with audio (``sparks'' + ``impact'' = arc fault), one event format.
+  \item[\badge{4}] \textbf{48 verification tests}, report, slides, live demo, website.
+  \item[\badgeg{+}] \textbf{Real-data track}: same recipe on 5 public datasets.
+\end{itemize}
+\column{0.49\textwidth}
+{\small\bfseries Four safety nets (fallbacks)}\\[4pt]
+\scriptsize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{1.75cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\toprule
+\textbf{If\dots} & \textbf{then\dots}\\
+\midrule
+camera or mic fails & carry on with the other sensor, mark events ``degraded''\\
+INT8 model drifts & FP32 shadow notices, switch INT8 $\to$ FP16 $\to$ FP32\\
+overload / heat & analyse every 2nd frame, then pause low-priority streams\\
+network down & queue events; drop least important first, alarms survive\\
+\bottomrule
+\end{tabular}\\[6pt]
+\includegraphics[width=\textwidth,height=2.55cm,keepaspectratio]{demo_timeline.png}\\[-2pt]
+{\tiny\color{mid}95-s live demo: every injected fault detected and handled.}
+\end{columns}
+\end{frame}
+
+% ================================================================ 5 SYNTHETIC RESULTS
+\begin{frame}{Results on synthetic factory data}
+\begin{columns}[T]
+\column{0.40\textwidth}
+\includegraphics[width=\textwidth]{accuracy.png}\\[2pt]
+\scriptsize
+\textbf{INT8 keeps accuracy:} 97.6\% $\to$ 96.4\% (video), model 3.6$\times$ smaller. First try lost 17 points; fixed with better calibration and one FP32 layer.\\[4pt]
+\textbf{Scales in real time:} 32 + 32 streams at 1{,}513 frames/s, p95 28.6\,ms (budget 66.7\,ms); motion gate skips 64\% of frames $\to$ 2{,}548 frames/s.
+\column{0.58\textwidth}
+{\small\bfseries Which Jetson?} {\scriptsize (1080p15 camera streams, $\leq$75\% load)}\\[3pt]
+\scriptsize
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccl@{}}
+\toprule
+& \textbf{Nano} & \textbf{NX} & \textbf{AGX} & \textbf{limit}\\
+\midrule
+Our CNN, INT8 & 16 & 27 & 33 & \color{warn}decode\\
+YOLOv8n, INT8 & 16 & 27 & 33 & \color{warn}decode\\
+YOLOv8n, FP32 & 5 & 6 & 13 & compute\\
+YOLOv8m, INT8 & 6 & 14 & 26 & compute\\
+\midrule
+price & \$249 & \$699 & \$1{,}999 & \\
+\bottomrule
+\end{tabular*}\\[3pt]
+{\scriptsize Insight: for light models the \textbf{video decoder}, not the AI, is the limit.}\\[6pt]
+\card[good]{0.255\textwidth}{17{,}000$\times$}{less uplink\\25.9\,Mbit/s $\to$ 1.5\,kbit/s}\hfill
+\card[good]{0.255\textwidth}{\euro65}{per month instead of \euro1{,}263}\hfill
+\card[good]{0.255\textwidth}{6 days}{payback; 3-yr \euro45k $\to$ \euro2.6k}\\[8pt]
+{\scriptsize\textbf{Live demo (95\,s):} every injected incident caught, every fault handled; \textbf{11\,kB} sent instead of \textbf{154\,MB} of raw media.}
+\end{columns}
+\end{frame}
+
+% ================================================================ 6 REAL RESULTS
+\begin{frame}{Real public data: 2 published baselines beaten, INT8 holds}
+\begin{columns}[T]
+\column{0.60\textwidth}
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccl@{}}
+\toprule
+\textbf{Dataset (real sensor)} & \textbf{FP32} & \textbf{INT8} & $\boldsymbol\Delta$ & \textbf{Reference}\\
+\midrule
+\rowcolor{good!10} Machine sounds (DCASE) & 0.821 & -- & & 0.735 \color{good}\checkmark\\
+Machine sounds, autoencoder & 0.703 & 0.702 & $-0.1$ & 0.735\\
+MVTec AD inspection & 0.961 & 0.948 & $-1.3$ & 0.991$^\ast$\\
+D-Fire fire/smoke & 0.909 & 0.907 & $-0.2$ & --\\
+Factory CCTV, person in zone & 0.983 & 0.983 & $0.0$ & --\\
+\rowcolor{good!10} ESC-50, 50 sound classes & 0.859 & 0.852 & $-0.7$ & 0.813 \color{good}\checkmark\\
+\bottomrule
+\end{tabular*}\\[2pt]
+{\tiny\color{mid}AUC / AUROC, ESC-50 accuracy. $^\ast$PatchCore uses a 6$\times$ larger network; not beaten.}\\[5pt]
+\small
+\textbf{Same recipe, real sensors:} pretrained feature extractor $\to$ INT8 chosen \emph{without labels} $\to$ light head. \textbf{INT8 costs $\leq$\,1.3 points everywhere.}
+\column{0.37\textwidth}
+\card[good]{0.95\textwidth}{0.821 vs 0.735}{Machine-fault detection beats the official DCASE baseline on \textbf{all 6 machine types}; 0.5\,ms per clip}\\[4pt]
+\card[good]{0.95\textwidth}{85\% vs 81\%}{Sound recognition beats \textbf{human listeners}; mixed precision rescued INT8 from 3\%}\\[4pt]
+\card{0.95\textwidth}{43\% skipped}{Motion gate on real CCTV; still catches 94\% of activity}
+\end{columns}
+\end{frame}
+
+% ================================================================ 7 CONCLUSION
+\begin{frame}{Conclusion}
+\begin{columns}[T]
+\column{0.48\textwidth}
+{\small\bfseries\color{good} What we showed}\\[3pt]
+\small
+\begin{itemize}\setlength\itemsep{4pt}
+  \item \textbf{INT8 is safe} when done carefully: $\leq$1.3 points lost, on synthetic \emph{and} real data.
+  \item \textbf{An Orin Nano is enough} for 16 cameras with light models; the decoder is the real limit.
+  \item \textbf{Edge saves 95\% of running cost} and keeps raw footage on site.
+  \item \textbf{It fails safely}: 4 fallbacks, shown live.
+  \item \textbf{Every claim is checked}: 48 tests, cited assumptions, open code.
+\end{itemize}
+\column{0.48\textwidth}
+{\small\bfseries\color{warn} Honest limits}\\[3pt]
+\scriptsize
+\begin{itemize}\setlength\itemsep{2pt}
+  \item Speed measured on a cloud CPU; Jetson figures are estimates from datasheets with conservative factors.
+  \item Synthetic scenes are simpler than real ones, hence the real-data track.
+  \item Not state of the art on MVTec AD (smaller network by design).
+\end{itemize}
+\vspace{6pt}
+{\small\bfseries\color{accent} Next steps}\\[3pt]
+\scriptsize
+\begin{itemize}\setlength\itemsep{2pt}
+  \item Build TensorRT engines on a real Orin Nano; replace estimates with measurements.
+  \item Two-week pilot on one production line.
+  \item Blur people in the few snapshots that are sent.
+\end{itemize}
+\end{columns}
+\vfill
+\centering
+\begin{tikzpicture}\node[fill=ink,text=white,rounded corners=3pt,inner sep=7pt,text width=0.9\textwidth,align=center]{\normalsize\bfseries Small, cheap edge boxes can watch the floor; the server only hears what matters.\\[1pt]{\scriptsize\mdseries github.com/gauravrai1704/Jetson\_sim \quad·\quad gauravrai1704.github.io/Jetson\_sim}};\end{tikzpicture}
+\end{frame}
+
+\end{document}

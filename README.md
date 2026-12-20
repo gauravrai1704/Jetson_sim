@@ -132,6 +132,7 @@ python -m jetson_sim bandwidth --streams 12 --link cellular_5g --events-per-hour
 | 5–7 slides | `slides/slides.pdf` |
 | 10-minute live demo | `docs/DEMO_SCRIPT.md` |
 | In-depth technical handbook (concepts, design, results, Q&A), LaTeX | [`docs/handbook/handbook.pdf`](docs/handbook/handbook.pdf) |
+| Report and slides as LaTeX (Overleaf-ready), plus `.pptx` with speaker notes | [`overleaf/`](overleaf/) |
 
 ## Rebuild everything
 

@@ -19,3 +19,16 @@ docs/handbook/*.toc
 docs/handbook/*.out
 docs/handbook/*.fls
 docs/handbook/*.fdb_latexmk
+overleaf/*.aux
+overleaf/*.log
+overleaf/*.out
+overleaf/*.fls
+overleaf/*.fdb_latexmk
+overleaf/*.nav
+overleaf/*.snm
+overleaf/*.toc
+overleaf/*.vrb
+# personal presentation prep: delivered directly, not published
+overleaf/script.*
+overleaf/journey.*
+overleaf_upload.zip
