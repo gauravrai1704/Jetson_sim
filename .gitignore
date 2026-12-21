@@ -30,6 +30,7 @@ overleaf/*.toc
 overleaf/*.vrb
 # personal presentation prep: delivered directly, not published
 overleaf/script.*
+overleaf/script2.*
 overleaf/journey.*
 overleaf_upload.zip
 overleaf/demo_guide.*
